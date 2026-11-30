@@ -1,26 +1,43 @@
 {
   "project_info": {
-    "project_number": "1088859395818",
-    "project_id": "pimp-b7075",
-    "storage_bucket": "pimp-b7075.firebasestorage.app"
+    "project_number": "722574462779",
+    "project_id": "projectinmypocket",
+    "storage_bucket": "projectinmypocket.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1088859395818:android:d359b5c0be653e0705a993",
+        "mobilesdk_app_id": "1:722574462779:android:0726b5fff02f6d0578311e",
         "android_client_info": {
           "package_name": "com.example.project_in_my_pocket_beta_ver1"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "722574462779-qbeoh901murnan6kbb8n4lgfmggaqpt1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyDmOnEnA5Aqtuuk_jlt-Z8MBM5dEVW2GVI"
+          "current_key": "AIzaSyCXxuk4q6CDijMuFUZsXZ-f03mXUKVsPX4"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "722574462779-qbeoh901murnan6kbb8n4lgfmggaqpt1.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "722574462779-2lfnrb1u0mh2icudb5hdh7mtpc29gj14.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.projectInMyPocketBetaVer1"
+              }
+            }
+          ]
         }
       }
     }

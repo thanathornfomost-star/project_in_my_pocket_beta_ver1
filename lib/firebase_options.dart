@@ -47,28 +47,29 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAckzj_7DMNgmj-ZgBKBqWUoC7s_ZMmDDw',
-    appId: '1:1088859395818:web:de22fd3c5b59dd9c05a993',
-    messagingSenderId: '1088859395818',
-    projectId: 'pimp-b7075',
-    authDomain: 'pimp-b7075.firebaseapp.com',
-    storageBucket: 'pimp-b7075.firebasestorage.app',
-    measurementId: 'G-FWV7YQ3D23',
+    apiKey: 'AIzaSyAH9JJS1W72iAVGNNuKWjJ0McQBQo572rw',
+    appId: '1:722574462779:web:cd969c114ab4549978311e',
+    messagingSenderId: '722574462779',
+    projectId: 'projectinmypocket',
+    authDomain: 'projectinmypocket.firebaseapp.com',
+    storageBucket: 'projectinmypocket.firebasestorage.app',
+    measurementId: 'G-PBM19FHBWF',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDmOnEnA5Aqtuuk_jlt-Z8MBM5dEVW2GVI',
-    appId: '1:1088859395818:android:d359b5c0be653e0705a993',
-    messagingSenderId: '1088859395818',
-    projectId: 'pimp-b7075',
-    storageBucket: 'pimp-b7075.firebasestorage.app',
+    apiKey: 'AIzaSyCXxuk4q6CDijMuFUZsXZ-f03mXUKVsPX4',
+    appId: '1:722574462779:android:0726b5fff02f6d0578311e',
+    messagingSenderId: '722574462779',
+    projectId: 'projectinmypocket',
+    storageBucket: 'projectinmypocket.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyC6xYWtjDJROXSl2BuOOLcqJOK9hyBs0_E',
-    appId: '1:1088859395818:ios:9dd717026ee0922705a993',
-    messagingSenderId: '1088859395818',
-    projectId: 'pimp-b7075',
-    storageBucket: 'pimp-b7075.firebasestorage.app',
+    apiKey: 'AIzaSyAjDuvKmmR3uYk4Ugmhg8WlQTN0g1ti69Q',
+    appId: '1:722574462779:ios:eb446e8d58f1241e78311e',
+    messagingSenderId: '722574462779',
+    projectId: 'projectinmypocket',
+    storageBucket: 'projectinmypocket.firebasestorage.app',
+    iosClientId: '722574462779-2lfnrb1u0mh2icudb5hdh7mtpc29gj14.apps.googleusercontent.com',
     iosBundleId: 'com.example.projectInMyPocketBetaVer1',
   );
 }
