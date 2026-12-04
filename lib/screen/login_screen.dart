@@ -1,6 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:project_in_my_pocket_beta_ver1/screen/register_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/screen/auth/phone_auth_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/screen/auth/signup_choice_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/services/auth_service.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -11,260 +15,397 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
-  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _showPassword = false;
-  bool _isLoading = false;
 
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
+  bool _showPassword = false;
+  bool _isEmailLoading = false;
+  bool _isGoogleLoading = false;
+
+  late final AnimationController _animController;
+  late final Animation<double> _fadeAnim;
+  late final Animation<Offset> _slideAnim;
+
+  bool get _isBusy => _isEmailLoading || _isGoogleLoading;
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
+    _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 650),
     );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    _fadeAnim = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeOut,
     );
-
-    _slideAnimation =
-        Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _animationController,
-            curve: Curves.easeOutCubic,
-          ),
-        );
-
-    _animationController.forward();
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(0, 0.08),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+    );
+    _animController.forward();
   }
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
-    _animationController.dispose();
+    _animController.dispose();
     super.dispose();
   }
 
-  void _handleLogin() async {
-    // Validate input fields (optional but good practice)
-    if (_usernameController.text.isEmpty || _passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('กรุณากรอกอีเมลและรหัสผ่าน')),
-      );
+  Future<void> _handleEmailLogin() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      showAppSnackBar(context, 'กรุณากรอกอีเมลและรหัสผ่าน', isError: true);
       return;
     }
 
-    setState(() => _isLoading = true);
-
+    setState(() => _isEmailLoading = true);
     try {
-      // Use Firebase Auth to sign in
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _usernameController.text.trim(), // Assuming username is email
-        password: _passwordController.text.trim(),
-      );
-      // Navigation will be handled by AuthGate, so no need for Navigator.pushReplacement here.
+      await AuthService.signInWithEmail(email: email, password: password);
+      // AuthGate reacts automatically and routes to Verification / Trust / Dashboard.
     } on FirebaseAuthException catch (e) {
-      // Handle specific Firebase errors
+      if (!mounted) return;
       String message = 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ';
       if (e.code == 'user-not-found' ||
           e.code == 'wrong-password' ||
           e.code == 'invalid-credential') {
         message = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง';
+      } else if (e.code == 'invalid-email') {
+        message = 'รูปแบบอีเมลไม่ถูกต้อง';
+      } else if (e.code == 'too-many-requests') {
+        message = 'ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่';
       }
+      showAppSnackBar(context, message, isError: true);
+    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      showAppSnackBar(context, 'เกิดข้อผิดพลาด: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isEmailLoading = false);
+    }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    setState(() => _isGoogleLoading = true);
+    try {
+      final result = await AuthService.signInWithGoogle(isSignUpMode: false);
+      if (!mounted) return;
+      if (result.status == AuthFlowStatus.cancelled &&
+          result.errorMessage != null) {
+        showAppSnackBar(context, result.errorMessage!, isError: true);
+      }
+      // If existing user -> AuthGate opens Dashboard immediately (no welcome-back screen).
+      // If brand-new Google user -> AuthGate opens ProfileSetupWizardScreen.
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'เกิดข้อผิดพลาด: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetEmailController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+
+    final sent = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('รีเซ็ตรหัสผ่าน'),
+        content: Column(
+          children: [
+            const SizedBox(height: 8),
+            const Text('กรอกอีเมลที่ใช้สมัคร เพื่อรับลิงก์ตั้งรหัสผ่านใหม่'),
+            const SizedBox(height: 12),
+            CupertinoTextField(
+              controller: resetEmailController,
+              placeholder: 'example@email.com',
+              keyboardType: TextInputType.emailAddress,
+            ),
+          ],
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('ยกเลิก'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('ส่งลิงก์'),
+          ),
+        ],
+      ),
+    );
+
+    if (sent != true) return;
+    final email = resetEmailController.text.trim();
+    if (email.isEmpty) {
+      if (mounted) {
+        showAppSnackBar(context, 'กรุณากรอกอีเมล', isError: true);
+      }
+      return;
     }
 
-    if (mounted) setState(() => _isLoading = false);
+    try {
+      await AuthService.sendPasswordResetEmail(email);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'ส่งลิงก์รีเซ็ตรหัสผ่านไปยัง $email แล้ว',
+        isSuccess: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'ไม่สามารถส่งอีเมลรีเซ็ตได้: $e', isError: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SingleChildScrollView(
-        child: Column(children: [_buildHeader(), _buildLoginForm()]),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return ClipPath(
-      clipper: HeaderClipper(),
-      child: Container(
-        width: double.infinity,
-        height: 280,
-        color: Colors.blue,
+      backgroundColor: AppColors.background,
+      body: SafeArea(
         child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.school_outlined, size: 80, color: Colors.white),
-              SizedBox(height: 12),
-              Text(
-                'Project in My Pocket',
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'โครงงานในกระเป๋า',
-                style: TextStyle(fontSize: 20, color: Colors.white70),
-              ),
-              SizedBox(height: 30), // เพิ่มพื้นที่ให้ส่วนโค้งไม่บัง
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+          opacity: _fadeAnim,
+          child: SlideTransition(
+            position: _slideAnim,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.25),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.school_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Project in My Pocket',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                            Text(
+                              'โครงงานในกระเป๋า',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'เข้าสู่ระบบ',
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                      letterSpacing: -0.7,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'ลงชื่อเข้าใช้เพื่อจัดการและติดตามโครงงานของคุณต่อ',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
 
-  Widget _buildLoginForm() {
-    return FadeTransition(
-      opacity: _fadeAnimation,
-      child: SlideTransition(
-        position: _slideAnimation,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'เข้าสู่ระบบ',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _usernameController,
-                decoration: InputDecoration(
-                  labelText: 'อีเมล',
-                  prefixIcon: const Icon(Icons.person_outline),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _passwordController,
-                obscureText: !_showPassword,
-                decoration: InputDecoration(
-                  labelText: 'รหัสผ่าน',
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _showPassword
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                    ),
-                    onPressed: () {
-                      setState(() => _showPassword = !_showPassword);
-                    },
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                  },
-                  child: const Text('ลืมรหัสผ่าน?'),
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _handleLogin,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: _isLoading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text(
-                          'เข้าสู่ระบบ',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                  IosCard(
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _emailController,
+                          enabled: !_isBusy,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'อีเมล',
+                            prefixIcon: Icon(CupertinoIcons.mail),
                           ),
                         ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text("ยังไม่มีบัญชี?"),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const RegisterScreen(),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _passwordController,
+                          enabled: !_isBusy,
+                          obscureText: !_showPassword,
+                          onSubmitted: (_) => _handleEmailLogin(),
+                          decoration: InputDecoration(
+                            labelText: 'รหัสผ่าน',
+                            prefixIcon: const Icon(CupertinoIcons.lock),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _showPassword
+                                    ? CupertinoIcons.eye_slash
+                                    : CupertinoIcons.eye,
+                              ),
+                              onPressed: () => setState(
+                                () => _showPassword = !_showPassword,
+                              ),
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    child: const Text('สมัครสมาชิก'),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _isBusy ? null : _showForgotPasswordDialog,
+                            child: const Text('ลืมรหัสผ่าน?'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        IosPrimaryButton(
+                          label: 'เข้าสู่ระบบ',
+                          isLoading: _isEmailLoading,
+                          onPressed: _isBusy ? null : _handleEmailLogin,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider(color: AppColors.border)),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'หรือดำเนินการต่อด้วย',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Divider(color: AppColors.border)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Google Login (existing users go straight to Dashboard)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: _isBusy ? null : _handleGoogleLogin,
+                      child: _isGoogleLoading
+                          ? const CupertinoActivityIndicator()
+                          : const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.g_mobiledata_rounded,
+                                  size: 28,
+                                  color: Color(0xFFDB4437),
+                                ),
+                                SizedBox(width: 8),
+                                Text('เข้าสู่ระบบด้วย Google'),
+                              ],
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Phone OTP Login
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const PhoneAuthScreen(isSignUpMode: false),
+                                ),
+                              );
+                            },
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            CupertinoIcons.phone_fill,
+                            size: 20,
+                            color: AppColors.success,
+                          ),
+                          SizedBox(width: 10),
+                          Text('เข้าสู่ระบบด้วยเบอร์โทร (OTP)'),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'ยังไม่มีบัญชีใช่ไหม? ',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _isBusy
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  SignupChoiceScreen.route(),
+                                );
+                              },
+                        child: const Text('สมัครสมาชิก'),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-// Custom Clipper for the header's wave effect
-class HeaderClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    var path = Path();
-    path.lineTo(0, size.height - 50);
-    var firstControlPoint = Offset(size.width / 4, size.height);
-    var firstEndPoint = Offset(size.width / 2, size.height - 30);
-    var secondControlPoint = Offset(size.width * 3 / 4, size.height - 60);
-    var secondEndPoint = Offset(size.width, size.height - 40);
-
-    path.quadraticBezierTo(
-      firstControlPoint.dx,
-      firstControlPoint.dy,
-      firstEndPoint.dx,
-      firstEndPoint.dy,
-    );
-    path.quadraticBezierTo(
-      secondControlPoint.dx,
-      secondControlPoint.dy,
-      secondEndPoint.dx,
-      secondEndPoint.dy,
-    );
-
-    path.lineTo(size.width, 0);
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(CustomClipper<Path> oldClipper) => false;
 }
