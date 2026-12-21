@@ -80,15 +80,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF0F9FF),
       appBar: AppBar(
         title: const Text(
           'บอร์ดโครงงาน',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.white,
-        elevation: 1,
-        shadowColor: Colors.black12,
+        foregroundColor: const Color(0xFF1E293B),
+        elevation: 0,
         automaticallyImplyLeading: false,
         bottom: TabBar(
           controller: _tabController,
@@ -96,12 +96,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             Tab(text: 'เอกสาร'),
             Tab(text: 'สิ่งที่ต้องทำ'),
           ],
-          labelColor: const Color(0xFF4F46E5),
-          unselectedLabelColor: Colors.grey,
-          indicatorColor: const Color(0xFF4F46E5),
+          labelColor: const Color(0xFF2563EB),
+          unselectedLabelColor: const Color(0xFF64748B),
+          indicatorColor: const Color(0xFF2563EB),
+          indicatorWeight: 4,
         ),
       ),
-      body: StreamBuilder<QuerySnapshot>(
+      body: _AnimatedBackground(
+        child: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
             .collection('Events')
             .doc(widget.projectId)
@@ -143,15 +145,20 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             return 0;
           });
 
-          final templateTasks = allTasks.where((doc) {
-            final data = doc.data() as Map<String, dynamic>?;
-            return data?['isTemplate'] == true;
-          }).toList();
+          final templateChapterIds = {
+            for (final doc in allTasks)
+              if ((doc.data() as Map)['isTemplate'] == true &&
+                  (doc.data() as Map)['isChapter'] == true)
+                doc.id,
+          };
+          bool isDocument(QueryDocumentSnapshot doc) {
+            final data = doc.data() as Map;
+            return data['isTemplate'] == true ||
+                templateChapterIds.contains(data['parentChapterId']);
+          }
 
-          final userTasks = allTasks.where((doc) {
-            final data = doc.data() as Map<String, dynamic>?;
-            return data?['isTemplate'] != true;
-          }).toList();
+          final templateTasks = allTasks.where(isDocument).toList();
+          final userTasks = allTasks.where((d) => !isDocument(d)).toList();
 
           return TabBarView(
             controller: _tabController,
@@ -170,15 +177,17 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      ),
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddTaskDialog(
           context,
           projectId: widget.projectId,
           teamMembers: _teamMembers,
         ),
-        backgroundColor: const Color(0xFF4F46E5),
-        tooltip: 'เพิ่มงานใหม่',
-        child: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('เพิ่มงาน'),
       ),
     );
   }
@@ -208,9 +217,19 @@ class _DocumentTasksView extends StatelessWidget {
       if (taskData['isChapter'] == true) {
         currentChapter = task;
         chapters[currentChapter] = [];
-      } else if (currentChapter != null) {
-        chapters[currentChapter]?.add(task);
       }
+    }
+    currentChapter = null;
+    for (final task in tasks) {
+      final data = task.data() as Map<String, dynamic>;
+      if (data['isChapter'] == true) {
+        currentChapter = task;
+        continue;
+      }
+      final parent = chapters.keys
+          .where((c) => c.id == data['parentChapterId'])
+          .firstOrNull;
+      chapters[parent ?? currentChapter]?.add(task);
     }
     return chapters;
   }
@@ -226,134 +245,17 @@ class _DocumentTasksView extends StatelessWidget {
     final groupedTasks = _groupTasks(templateTasks);
 
     return ListView(
-      padding: const EdgeInsets.all(8),
-      children: groupedTasks.entries.map((entry) {
-        final chapterDoc = entry.key;
-        final chapterData = chapterDoc.data() as Map<String, dynamic>;
-        final subTasks = entry.value;
-
-        return Card(
-          margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      children: [
+        _ProgressHeader(tasks: templateTasks),
+        for (final entry in groupedTasks.entries)
+          _ChapterCard(
+            chapter: entry.key,
+            subTasks: entry.value,
+            projectId: projectId,
+            teamMembers: teamMembers,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: ExpansionTile(
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    chapterData['title'] ?? 'บท',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add, color: Color(0xFF4F46E5)),
-                  onPressed: () {
-                    _showAddTaskDialog(
-                      context,
-                      projectId: projectId,
-                      teamMembers: teamMembers,
-                      parentChapterId: chapterDoc.id,
-                    );
-                  },
-                ),
-              ],
-            ),
-            children: subTasks
-                .map(
-                  (subTaskDoc) => _TemplateTaskTile(
-                    taskDoc: subTaskDoc,
-                    projectId: projectId,
-                    teamMembers: teamMembers,
-                  ),
-                )
-                .toList(),
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-// --- Tile for a single sub-task in the document view ---
-
-class _TemplateTaskTile extends StatelessWidget {
-  final DocumentSnapshot taskDoc;
-  final String projectId;
-  final List<Member> teamMembers;
-
-  const _TemplateTaskTile({
-    required this.taskDoc,
-    required this.projectId,
-    required this.teamMembers,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final taskData = taskDoc.data() as Map<String, dynamic>;
-    final bool isDone = taskData['isDone'] ?? false;
-    final assignedTo = taskData['assignedTo'] != null
-        ? Member.fromMap(taskData['assignedTo'])
-        : null;
-    final dueDate = (taskData['dueDate'] as Timestamp?)?.toDate();
-
-    return ListTile(
-      leading: Checkbox(
-        value: isDone,
-        onChanged: (val) => taskDoc.reference.update({'isDone': val}),
-        activeColor: const Color(0xFF4F46E5),
-      ),
-      title: Text(
-        taskData['title'] ?? 'ไม่มีชื่องาน',
-        style: TextStyle(
-          decoration: isDone ? TextDecoration.lineThrough : null,
-          color: isDone ? Colors.grey : Colors.black87,
-        ),
-      ),
-      subtitle: (dueDate != null)
-          ? Padding(
-              padding: const EdgeInsets.only(top: 4.0),
-              child: Row(
-                children: [
-                  Text(
-                    "${dueDate.day}/${dueDate.month}/${dueDate.year}",
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ],
-              ),
-            )
-          : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (assignedTo != null)
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: const Color(0xFF4F46E5).withValues(alpha: 0.2),
-              child: Text(
-                assignedTo.emoji,
-                style: const TextStyle(fontSize: 16),
-              ),
-            )
-          else
-            const CircleAvatar(
-              radius: 16,
-              backgroundColor: Colors.black12,
-              child: Icon(Icons.person_outline, size: 18, color: Colors.grey),
-            ),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined, color: Colors.grey, size: 20),
-            onPressed: () => _showEditTaskDialog(
-              context,
-              taskDoc: taskDoc,
-              projectId: projectId,
-              teamMembers: teamMembers,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -492,216 +394,302 @@ class _UserTasksView extends StatelessWidget {
       return aDate.compareTo(bDate); // Sort by due date ascending
     });
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Section 1: Render grouped tasks (Chapters and their sub-tasks)
-          if (sortedGroupedEntries.isNotEmpty) ...[
-            ...sortedGroupedEntries.map((entry) {
-              final chapterDoc = entry.key;
-              final chapterData = chapterDoc.data() as Map<String, dynamic>;
-              final subTasks = entry.value;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      children: [
+        _ProgressHeader(tasks: userTasks),
+        for (final entry in sortedGroupedEntries)
+          _ChapterCard(
+            chapter: entry.key,
+            subTasks: entry.value,
+            projectId: projectId,
+            teamMembers: teamMembers,
+          ),
+        if (customUserTasks.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 20, 4, 4),
+            child: Text(
+              'งานที่สร้างเพิ่มเติม',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ),
+          for (final task in customUserTasks)
+            _TaskTile(
+              key: ValueKey(task.id),
+              taskDoc: task,
+              projectId: projectId,
+              teamMembers: teamMembers,
+            ),
+        ],
+      ],
+    );
+  }
+}
 
-              return Card(
-                margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                elevation: 1,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ExpansionTile(
-                  title: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          chapterData['title'] ?? 'บท',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add, color: Color(0xFF4F46E5)),
-                        onPressed: () {
-                          _showAddTaskDialog(
-                            context,
-                            projectId: projectId,
-                            teamMembers: teamMembers,
-                            parentChapterId: chapterDoc.id, // Pass chapter ID
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  children: subTasks.map((subTaskDoc) {
-                    return _UserTaskListItem(
-                      taskDoc: subTaskDoc,
-                      teamMembers: teamMembers,
-                      projectId: projectId, // Pass projectId
-                    );
-                  }).toList(),
-                ),
-              );
-            }),
-            const SizedBox(
-              height: 16,
-            ), // Spacing between template tasks and custom tasks
-          ],
+// --- การ์ดสรุปความคืบหน้า ---
 
-          // Section 2: Render custom-created tasks
-          if (customUserTasks.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 32, bottom: 8, left: 4, right: 4),
-              child: Text(
-                'งานที่สร้างเพิ่มเติม',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
+class _ProgressHeader extends StatelessWidget {
+  final List<DocumentSnapshot> tasks;
+  const _ProgressHeader({required this.tasks});
+
+  @override
+  Widget build(BuildContext context) {
+    final real = tasks.where((d) => (d.data() as Map)['isChapter'] != true);
+    final total = real.length;
+    final done = real.where((d) => (d.data() as Map)['isDone'] == true).length;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF2563EB), Color(0xFF38BDF8)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: total == 0 ? 0 : done / total),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${(value * 100).round()}%',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 40,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            ...customUserTasks.map((taskDoc) {
-              return _UserTaskListItem(
-                taskDoc: taskDoc,
-                teamMembers: teamMembers,
-                projectId: projectId,
-              );
-            }),
+            Text(
+              total > 0 && done == total
+                  ? 'เยี่ยมมาก เสร็จครบแล้ว 🎉'
+                  : 'เสร็จแล้ว $done จาก $total งาน',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: value,
+              minHeight: 10,
+              borderRadius: BorderRadius.circular(8),
+              backgroundColor: Colors.white24,
+              color: Colors.white,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// --- การ์ดบท กดเพื่อพับ/กาง ---
+
+class _ChapterCard extends StatelessWidget {
+  final DocumentSnapshot chapter;
+  final List<DocumentSnapshot> subTasks;
+  final String projectId;
+  final List<Member> teamMembers;
+
+  const _ChapterCard({
+    required this.chapter,
+    required this.subTasks,
+    required this.projectId,
+    required this.teamMembers,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final data = chapter.data() as Map<String, dynamic>;
+    final total = subTasks.length;
+    final done =
+        subTasks.where((d) => (d.data() as Map)['isDone'] == true).length;
+    final complete = total > 0 && done == total;
+    // แต่ละบทได้สีวนตามลำดับ
+    const palette = [
+      Color(0xFF1D4ED8),
+      Color(0xFF0284C7),
+      Color(0xFF0891B2),
+      Color(0xFF4F8EF7),
+      Color(0xFF0369A1),
+    ];
+    final order = (data['order'] as int?) ?? chapter.id.hashCode;
+    final base = palette[(order ~/ 4) % palette.length];
+    final color = complete ? const Color(0xFF059669) : base;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 2,
+      shadowColor: Colors.black26,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        iconColor: color,
+        collapsedIconColor: color,
+        key: PageStorageKey(chapter.id),
+        shape: const Border(),
+        leading: Stack(
+          alignment: Alignment.center,
+          children: [
+            CircularProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              color: color,
+              backgroundColor: const Color(0xFFDBEAFE),
+              strokeWidth: 5,
+            ),
+            if (complete)
+              Icon(Icons.check, color: color)
+            else
+              Text('$done/$total', style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+        title: Text(
+          data['title'] ?? 'บท',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            color: Color.lerp(color, Colors.black, 0.35),
+          ),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        children: [
+          for (final task in subTasks)
+            _TaskTile(
+              key: ValueKey(task.id),
+              taskDoc: task,
+              projectId: projectId,
+              teamMembers: teamMembers,
+            ),
+          TextButton.icon(
+            onPressed: () => _showAddTaskDialog(
+              context,
+              projectId: projectId,
+              teamMembers: teamMembers,
+              parentChapterId: chapter.id,
+            ),
+            icon: const Icon(Icons.add),
+            label: const Text('เพิ่มงานในบทนี้'),
+          ),
         ],
       ),
     );
   }
 }
 
-// --- List Item for a user-created task ---
+// --- การ์ดงาน แตะเพื่อติ๊ก ---
 
-class _UserTaskListItem extends StatelessWidget {
+class _TaskTile extends StatelessWidget {
   final DocumentSnapshot taskDoc;
+  final String projectId;
   final List<Member> teamMembers;
-  final String projectId; // Add projectId
-  const _UserTaskListItem({
+
+  const _TaskTile({
+    super.key,
     required this.taskDoc,
+    required this.projectId,
     required this.teamMembers,
-    required this.projectId, // Require projectId
   });
 
   @override
   Widget build(BuildContext context) {
-    final taskData = taskDoc.data() as Map<String, dynamic>;
-    final bool isDone = taskData['isDone'] ?? false;
-    final DateTime? dueDate = (taskData['dueDate'] as Timestamp?)?.toDate();
-    final bool isOverdue =
-        dueDate != null && !isDone && dueDate.isBefore(DateTime.now());
-    final Map<String, dynamic>? assignedToData =
-        taskData['assignedTo'] as Map<String, dynamic>?;
+    final data = taskDoc.data() as Map<String, dynamic>;
+    final bool isDone = data['isDone'] ?? false;
+    final due = (data['dueDate'] as Timestamp?)?.toDate();
+    final assigned = data['assignedTo'] as Map<String, dynamic>?;
+    final overdue = due != null &&
+        !isDone &&
+        due.isBefore(DateUtils.dateOnly(DateTime.now()));
+    final color = isDone
+        ? const Color(0xFF10B981)
+        : overdue
+            ? const Color(0xFFEF4444)
+            : const Color(0xFF3B82F6);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 2,
-      shadowColor: Colors.black.withValues(alpha: 0.05),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ClipRRect(
-        // Use ClipRRect instead of InkWell for onTap if no edit
-        borderRadius: BorderRadius.circular(
-          12,
-        ), // Apply border radius to the clip
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-          child: Row(
-            children: [
-              Checkbox(
-                value: isDone,
-                onChanged: (val) async {
-                  await taskDoc.reference.update({'isDone': val});
-                  // Call the function to check parent chapter status
-                  final parentChapterId =
-                      taskData['parentChapterId'] as String?;
-                  if (parentChapterId != null) {
-                    _checkAndToggleParentChapter(projectId, parentChapterId);
-                  }
-                },
-                activeColor: const Color(0xFF4F46E5),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      taskData['title'] ?? 'ไม่มีชื่องาน',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: isDone ? Colors.grey : Colors.black87,
-                        decoration: isDone ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    if (dueDate != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today,
-                            size: 12,
-                            color: isOverdue
-                                ? Colors.red.shade700
-                                : Colors.grey,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            "${dueDate.day}/${dueDate.month}/${dueDate.year}",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isOverdue
-                                  ? Colors.red.shade700
-                                  : Colors.grey,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              if (assignedToData != null)
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: const Color(0xFF4F46E5).withValues(alpha: 0.2),
-                  child: Text(
-                    assignedToData['emoji'] ?? '?',
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                )
-              else
-                const CircleAvatar(
-                  radius: 16,
-                  backgroundColor: Colors.black12,
-                  child: Icon(
-                    Icons.person_outline,
-                    size: 18,
-                    color: Colors.grey,
+    Future<void> toggle() async {
+      await taskDoc.reference.update({'isDone': !isDone});
+      final parent = data['parentChapterId'] as String?;
+      if (parent != null) {
+        await _checkAndToggleParentChapter(projectId, parent);
+      }
+    }
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(40 * (1 - t), 0),
+          child: child,
+        ),
+      ),
+      child: Card(
+        margin: const EdgeInsets.only(top: 10),
+        color: isDone ? const Color(0xFFD1FAE5) : Colors.white,
+        elevation: 2,
+        shadowColor: Colors.black26,
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: color, width: 6)),
+          ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          onTap: toggle,
+          contentPadding: const EdgeInsets.only(left: 12, right: 4),
+          leading: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            transitionBuilder: (child, animation) =>
+                ScaleTransition(scale: animation, child: child),
+            child: Icon(
+              isDone ? Icons.check_circle : Icons.radio_button_unchecked,
+              key: ValueKey(isDone),
+              color: color,
+              size: 28,
+            ),
+          ),
+          title: Text(
+            data['title'] ?? 'ไม่มีชื่องาน',
+            style: TextStyle(
+              fontSize: 14,
+              color: isDone ? Colors.grey : const Color(0xFF1E293B),
+              decoration: isDone ? TextDecoration.lineThrough : null,
+            ),
+          ),
+          subtitle: due == null && assigned == null
+              ? null
+              : Text(
+                  [
+                    if (due != null)
+                      '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
+                    if (assigned != null)
+                      '${assigned['emoji'] ?? '🧑‍💻'} ${assigned['name'] ?? ''}',
+                  ].join('  •  '),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: overdue ? color : const Color(0xFF64748B),
                   ),
                 ),
-              IconButton(
-                icon: const Icon(
-                  Icons.edit_outlined,
-                  color: Colors.grey,
-                  size: 20,
-                ),
-                onPressed: () {
-                  _showEditTaskDialog(
-                    context,
-                    taskDoc: taskDoc,
-                    projectId: projectId,
-                    teamMembers: teamMembers,
-                  );
-                },
-              ),
-            ],
+          trailing: IconButton(
+            tooltip: 'แก้ไขงาน',
+            icon: const Icon(Icons.edit_outlined, size: 20),
+            onPressed: () => _showEditTaskDialog(
+              context,
+              taskDoc: taskDoc,
+              projectId: projectId,
+              teamMembers: teamMembers,
+            ),
           ),
         ),
+      ),
+      ),
       ),
     );
   }
@@ -858,7 +846,7 @@ void _showTaskFormDialog(
                           ),
                           const Icon(
                             Icons.calendar_today,
-                            color: Color(0xFF4F46E5),
+                            color: Color(0xFF2563EB),
                           ),
                         ],
                       ),
@@ -968,7 +956,7 @@ void _showTaskFormDialog(
                             }
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4F46E5),
+                            backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
@@ -1033,5 +1021,89 @@ Future<void> _checkAndToggleParentChapter(
         .update({'isDone': allSubTasksDone});
   } catch (e) {
     debugPrint("Error checking and toggling parent chapter: $e");
+  }
+}
+
+/// พื้นหลังสีพาสเทลที่ลอยช้าๆ
+class _AnimatedBackground extends StatefulWidget {
+  const _AnimatedBackground({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AnimatedBackground> createState() => _AnimatedBackgroundState();
+}
+
+class _AnimatedBackgroundState extends State<_AnimatedBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // หยุดเคลื่อนไหวถ้าผู้ใช้ปิดอนิเมชันในเครื่อง
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _blob(Color color, double size, Alignment from, Alignment to) {
+    return AlignTransition(
+      alignment: AlignmentTween(begin: from, end: to).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      ),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+            ),
+          ),
+        ),
+        RepaintBoundary(
+          child: Stack(
+            children: [
+              _blob(const Color(0x9993C5FD), 360,
+                  const Alignment(-1.8, -0.9), const Alignment(0.6, -0.4)),
+              _blob(const Color(0x99BAE6FD), 320,
+                  const Alignment(1.8, -0.1), const Alignment(-0.8, 0.4)),
+              _blob(const Color(0x997DD3FC), 340,
+                  const Alignment(-1.4, 1.2), const Alignment(1.2, 0.6)),
+            ],
+          ),
+        ),
+        widget.child,
+      ],
+    );
   }
 }

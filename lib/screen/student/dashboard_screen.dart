@@ -155,7 +155,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }
 
             return Scaffold(
-              backgroundColor: const Color(0xFFF8FAFC),
+              backgroundColor: const Color(0xFFF0F9FF),
               appBar: _buildAppBar(
                 context,
                 hasProject,
@@ -164,11 +164,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 userProjects,
                 userData,
               ),
-              body: _buildPageForIndex(
-                _activeNavIndex,
-                hasProject,
-                activeProject,
-                userData,
+              body: _AnimatedBackground(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  child: KeyedSubtree(
+                    key: ValueKey(_activeNavIndex),
+                    child: _buildPageForIndex(
+                      _activeNavIndex,
+                      hasProject,
+                      activeProject,
+                      userData,
+                    ),
+                  ),
+                ),
               ),
               bottomNavigationBar: _buildBottomNavBar(),
             );
@@ -194,72 +202,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   .collection('tasks')
                   .snapshots(),
               builder: (context, taskSnapshot) {
-                final tasks = taskSnapshot.data?.docs ?? [];
-                final totalTasks = tasks.length;
-                final doneTasks = tasks
-                    .where(
-                      (doc) =>
-                          (doc.data() as Map<String, dynamic>)['isDone'] ==
-                          true,
-                    )
+                // ไม่นับหัวข้อบทเป็นงาน
+                final tasks = (taskSnapshot.data?.docs ?? []).where(
+                  (doc) => (doc.data() as Map)['isChapter'] != true,
+                );
+                final total = tasks.length;
+                final done = tasks
+                    .where((doc) => (doc.data() as Map)['isDone'] == true)
                     .length;
-                final progress = totalTasks > 0 ? doneTasks / totalTasks : 0.0;
+                final progress = total > 0 ? done / total : 0.0;
 
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black12,
-                        blurRadius: 6,
-                        offset: Offset(0, 3),
+                return TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: progress),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) => Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF2563EB), Color(0xFF0EA5E9)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "ความคืบหน้าโครงงาน",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ความคืบหน้าโครงงาน',
+                          style: TextStyle(fontSize: 15, color: Colors.white),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: SizedBox(
-                                height: 8,
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  backgroundColor: const Color(0xFFE0E7FF),
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        Color(0xFF4F46E5),
-                                      ),
-                                ),
-                              ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${(value * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 40,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: value,
+                            minHeight: 10,
+                            backgroundColor: Colors.white24,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.white,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            "${(progress * 100).toInt()}%",
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF4F46E5),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'เสร็จแล้ว $done จาก $total งาน',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -290,7 +291,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     "ดูทั้งหมด >",
                     style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF4F46E5),
+                      color: Color(0xFF2563EB),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -344,7 +345,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        "ยังไม่มีงานในโครงงานนี้",
+                        "ไม่มีงานค้าง 🎉",
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -353,7 +354,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        "เริ่มต้นจัดการงานของคุณโดยการสร้างงานแรก",
+                        "เพิ่มงานใหม่ได้ที่หน้างาน",
                         style: TextStyle(color: Colors.grey),
                         textAlign: TextAlign.center,
                       ),
@@ -365,9 +366,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           });
                         },
                         icon: const Icon(Icons.add),
-                        label: const Text("สร้างงานแรกของคุณ"),
+                        label: const Text("เพิ่มงาน"),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4F46E5),
+                          backgroundColor: const Color(0xFF2563EB),
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -377,7 +378,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               }
 
               // Sort tasks by due date (ascending) and take the first 3
-              final tasks = taskSnapshot.data!.docs.toList();
+              final tasks = taskSnapshot.data!.docs
+                  .where((d) => (d.data() as Map)['isChapter'] != true)
+                  .toList();
               tasks.sort((a, b) {
                 final aData = a.data() as Map<String, dynamic>;
                 final bData = b.data() as Map<String, dynamic>;
@@ -394,109 +397,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               final displayTasks = tasks.take(3).toList();
 
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 4,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: displayTasks.length,
-                  separatorBuilder: (context, index) =>
-                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  itemBuilder: (context, index) {
-                    final taskDoc = displayTasks[index];
-                    final taskData = taskDoc.data() as Map<String, dynamic>;
-                    final dueDateTimestamp = taskData['dueDate'] as Timestamp?;
-                    final DateTime? dueDate = dueDateTimestamp?.toDate();
-                    final bool isDone = taskData['isDone'] ?? false;
-                    final bool isOverdue =
-                        dueDate != null &&
-                        !isDone &&
-                        dueDate.isBefore(DateUtils.dateOnly(DateTime.now()));
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: Checkbox(
-                              value: isDone,
-                              activeColor: const Color(0xFF4F46E5),
-                              onChanged: (val) {
-                                taskDoc.reference.update({'isDone': val});
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              taskData['title'] ?? 'ไม่มีชื่องาน',
-                              style: TextStyle(
-                                fontSize: 14,
-                                decoration: isDone
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                                color: isDone
-                                    ? Colors.grey[400]
-                                    : const Color(0xFF1E293B),
-                              ),
-                            ),
-                          ),
-                          if (dueDate != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isOverdue
-                                    ? const Color(0xFFFEE2E2)
-                                    : const Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.calendar_month,
-                                    size: 12,
-                                    color: isOverdue
-                                        ? const Color(0xFFEF4444)
-                                        : const Color(0xFF64748B),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    "${dueDate.day}/${dueDate.month}",
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: isOverdue
-                                          ? const Color(0xFFEF4444)
-                                          : const Color(0xFF64748B),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+              return Column(
+                children: [
+                  for (final (index, taskDoc) in displayTasks.indexed)
+                    _buildTaskCard(taskDoc, index),
+                ],
               );
             },
           ),
@@ -521,7 +426,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisCount: 2,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 1.25,
+              childAspectRatio: 1.6,
               children: [
                 _buildQuickActionCard(
                   "📋",
@@ -574,7 +479,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Icon(
                       Icons.folder_open_rounded,
                       size: 90,
-                      color: const Color(0xFF4F46E5).withValues(alpha: 0.5),
+                      color: const Color(0xFF2563EB).withValues(alpha: 0.5),
                     ),
                     const SizedBox(height: 4),
                     const Text(
@@ -630,7 +535,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
+                  backgroundColor: const Color(0xFF2563EB),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -650,8 +555,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF4F46E5),
-                  side: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+                  foregroundColor: const Color(0xFF2563EB),
+                  side: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -848,7 +753,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             const Icon(
                               Icons.date_range,
-                              color: Color(0xFF4F46E5),
+                              color: Color(0xFF2563EB),
                             ),
                           ],
                         ),
@@ -1016,7 +921,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     }
                                   },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF4F46E5),
+                              backgroundColor: const Color(0xFF2563EB),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -1075,11 +980,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   return ListTile(
                     leading: const Icon(
                       Icons.add_circle_outline,
-                      color: Color(0xFF4F46E5),
+                      color: Color(0xFF2563EB),
                     ),
                     title: const Text(
                       "สร้างโครงงานใหม่",
-                      style: TextStyle(fontSize: 14, color: Color(0xFF4F46E5)),
+                      style: TextStyle(fontSize: 14, color: Color(0xFF2563EB)),
                     ),
                     onTap: () {
                       Navigator.pop(context); // Close the selection dialog
@@ -1307,7 +1212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           title: const Row(
             children: [
-              Icon(Icons.group_add_outlined, color: Colors.blue),
+              Icon(Icons.group_add_outlined, color: const Color(0xFF2563EB)),
               SizedBox(width: 8),
               Text(
                 'เชิญเพื่อนเข้าร่วม',
@@ -1633,46 +1538,151 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Widget _buildTaskCard(QueryDocumentSnapshot taskDoc, int index) {
+    final data = taskDoc.data() as Map<String, dynamic>;
+    final due = (data['dueDate'] as Timestamp?)?.toDate();
+    final days = due == null
+        ? null
+        : DateUtils.dateOnly(
+            due,
+          ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+
+    final (color, status) = switch (days) {
+      null => (const Color(0xFF3B82F6), 'ยังไม่กำหนดวันส่ง'),
+      < 0 => (const Color(0xFFEF4444), 'เลยกำหนด ${-days} วัน'),
+      0 => (const Color(0xFFF59E0B), 'ส่งวันนี้'),
+      _ => (const Color(0xFF10B981), 'เหลืออีก $days วัน'),
+    };
+
+    // แยกคำอังกฤษในวงเล็บท้ายชื่องานไปเป็นบรรทัดรอง
+    final title = (data['title'] ?? 'ไม่มีชื่องาน') as String;
+    final match = RegExp(
+      r'^(.+?)\s*\(([A-Za-z0-9 &/,.\-]+)\)$',
+    ).firstMatch(title);
+
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(taskDoc.id),
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 350 + index * 150),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(40 * (1 - t), 0),
+          child: child,
+        ),
+      ),
+      child: Card(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        color: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => setState(() => _activeNavIndex = 2),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: color, width: 6)),
+            ),
+            padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        match?.group(1) ?? title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1E293B),
+                        ),
+                      ),
+                      if (match != null)
+                        Text(
+                          match.group(2)!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Text(
+                        status,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'ทำเสร็จแล้ว',
+                  iconSize: 32,
+                  color: color,
+                  icon: const Icon(Icons.radio_button_unchecked),
+                  onPressed: () => taskDoc.reference.update({'isDone': true}),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickActionCard(
     String icon,
     String title, {
     VoidCallback? onTap,
     bool isEnabled = true,
   }) {
-    return GestureDetector(
-      onTap: isEnabled ? onTap : null,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isEnabled ? Colors.white : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: isEnabled
-              ? const [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 6,
-                    offset: Offset(0, 3),
+    final color = switch (icon) {
+      "📋" => const Color(0xFFDBEAFE),
+      "💬" => const Color(0xFFD1FAE5),
+      "✨" => const Color(0xFFF1F5F9),
+      _ => const Color(0xFFFEF3C7),
+    };
+    var pressed = false;
+    // การ์ดเด้งเข้ามาตอนเปิดหน้า และยุบเล็กน้อยตอนกด
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.85, end: 1),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: StatefulBuilder(
+        builder: (context, setCardState) => AnimatedScale(
+          scale: pressed ? 0.94 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: Material(
+            color: color,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: isEnabled ? onTap : null,
+              onHighlightChanged: (value) =>
+                  setCardState(() => pressed = value),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(icon, style: const TextStyle(fontSize: 32)),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: isEnabled
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFF94A3B8),
+                    ),
                   ),
-                ]
-              : null,
-          border: isEnabled ? null : Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(icon, style: const TextStyle(fontSize: 32)),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: isEnabled
-                    ? const Color(0xFF1E293B)
-                    : Colors.grey.shade400,
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1758,7 +1768,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 36,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF4F46E5),
+                      color: const Color(0xFF2563EB),
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
@@ -1779,70 +1789,128 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildBottomNavBar() {
-    return Container(
-      height: 90,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 10,
-            offset: Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(0, Icons.home_rounded, "Home"),
-          _buildNavItem(1, Icons.school_rounded, "Learn"),
-          _buildNavItem(2, Icons.assignment_rounded, "Tasks"),
-          _buildNavItem(3, Icons.chat_bubble_rounded, "Chat"),
-          _buildNavItem(4, Icons.person_rounded, "Profile"),
-        ],
+    return NavigationBar(
+      selectedIndex: _activeNavIndex,
+      onDestinationSelected: (index) => setState(() => _activeNavIndex = index),
+      backgroundColor: Colors.white,
+      indicatorColor: const Color(0xFFDBEAFE),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.home_rounded),
+          label: 'หน้าหลัก',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.school_rounded),
+          label: 'เรียนรู้',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.assignment_rounded),
+          label: 'งาน',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.chat_bubble_rounded),
+          label: 'แชต',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_rounded),
+          label: 'โปรไฟล์',
+        ),
+      ],
+    );
+  }
+}
+
+/// พื้นหลังสีพาสเทลที่ลอยช้าๆ
+class _AnimatedBackground extends StatefulWidget {
+  const _AnimatedBackground({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AnimatedBackground> createState() => _AnimatedBackgroundState();
+}
+
+class _AnimatedBackgroundState extends State<_AnimatedBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // หยุดเคลื่อนไหวถ้าผู้ใช้ปิดอนิเมชันในเครื่อง
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _blob(Color color, double size, Alignment from, Alignment to) {
+    return AlignTransition(
+      alignment: AlignmentTween(
+        begin: from,
+        end: to,
+      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut)),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+        ),
       ),
     );
   }
 
-  Widget _buildNavItem(int index, IconData icon, String label) {
-    bool isActive = _activeNavIndex == index;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _activeNavIndex = index;
-        });
-      },
-      child: Container(
-        color: Colors.transparent,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isActive
-                  ? const Color(0xFF4F46E5)
-                  : const Color(0xFF94A3B8),
-              size: 24,
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
             ),
-            const SizedBox(height: 4),
-            if (isActive)
-              Container(
-                width: 4,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF4F46E5),
-                  shape: BoxShape.circle,
-                ),
-              )
-            else
-              Text(
-                label,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-              ),
-          ],
+          ),
         ),
-      ),
+        RepaintBoundary(
+          child: Stack(
+            children: [
+              _blob(
+                const Color(0x9993C5FD),
+                360,
+                const Alignment(-1.8, -0.9),
+                const Alignment(0.6, -0.4),
+              ),
+              _blob(
+                const Color(0x99BAE6FD),
+                320,
+                const Alignment(1.8, -0.1),
+                const Alignment(-0.8, 0.4),
+              ),
+              _blob(
+                const Color(0x997DD3FC),
+                340,
+                const Alignment(-1.4, 1.2),
+                const Alignment(1.2, 0.6),
+              ),
+            ],
+          ),
+        ),
+        widget.child,
+      ],
     );
   }
 }
