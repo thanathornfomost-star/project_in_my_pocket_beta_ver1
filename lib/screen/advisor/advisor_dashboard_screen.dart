@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_profile_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/group_detail_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
-// Model สำหรับข้อมูลกลุ่มโครงงาน
 class ProjectGroup {
   final String id;
   final String name;
@@ -13,14 +13,12 @@ class ProjectGroup {
 
   ProjectGroup({required this.id, required this.name, required this.status});
 
-  // Factory constructor สำหรับสร้าง ProjectGroup จาก Firestore document
   factory ProjectGroup.fromFirestore(DocumentSnapshot doc) {
-    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+    final data = doc.data() as Map<String, dynamic>;
     return ProjectGroup(
       id: doc.id,
       name: data['name_th'] ?? 'ไม่มีชื่อโครงงาน',
-      status:
-          data['status'] ?? 'ไม่ระบุ', // สมมติว่ามี field 'status' ใน document
+      status: data['status'] ?? 'ไม่ระบุ',
     );
   }
 }
@@ -34,15 +32,6 @@ class AdvisorDashboardScreen extends StatefulWidget {
 
 class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   int _activeNavIndex = 0;
-  final List<Widget> _pages = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _pages.add(_buildDashboardContent()); // Home Page
-    _pages.add(const AdvisorChatScreen()); // Chat Page
-    _pages.add(const AdvisorProfileScreen()); // Profile Page
-  }
 
   void _navigateToProjectDetails(ProjectGroup group) {
     Navigator.push(
@@ -54,12 +43,9 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   }
 
   void _showComingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('ฟีเจอร์นี้กำลังจะมาในเร็วๆ นี้ (Coming Soon)'),
-        backgroundColor: Colors.blueGrey,
-        duration: Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      'ฟีเจอร์นี้กำลังจะมาในเร็วๆ นี้ (Coming Soon)',
     );
   }
 
@@ -73,9 +59,6 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
               title: const Text(
                 'เข้าร่วมโครงงาน',
                 style: TextStyle(fontWeight: FontWeight.bold),
@@ -86,7 +69,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
                   const Text(
                     'กรอกโค้ดเชิญของโครงงานเพื่อเข้าร่วมเป็นที่ปรึกษา',
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   TextField(
                     controller: codeController,
                     textAlign: TextAlign.center,
@@ -95,12 +78,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 4,
                     ),
-                    decoration: InputDecoration(
-                      hintText: 'PJM-XXXXXX',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
+                    decoration: const InputDecoration(hintText: 'PJM-XXXXXX'),
                   ),
                 ],
               ),
@@ -122,11 +100,17 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
                             Navigator.pop(context);
                           }
                         },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(96, 44),
+                  ),
                   child: isLoading
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : const Text('เข้าร่วม'),
                 ),
@@ -138,14 +122,26 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
     );
   }
 
+  Widget _buildPageForIndex(int index) {
+    switch (index) {
+      case 0:
+        return _buildDashboardContent();
+      case 1:
+        return const AdvisorChatScreen();
+      case 2:
+        return const AdvisorProfileScreen();
+      default:
+        return _buildDashboardContent();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      // กรณีที่ไม่ควรเกิดขึ้นหากผ่าน AuthGate มาแล้ว
       return const Scaffold(
-        body: Center(child: Text("ไม่พบผู้ใช้ กรุณาล็อกอินใหม่")),
+        body: Center(child: Text('ไม่พบผู้ใช้ กรุณาล็อกอินใหม่')),
       );
     }
 
@@ -157,49 +153,41 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
       builder: (context, userSnapshot) {
         if (!userSnapshot.hasData) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: AnimatedSkyBackground(
+              child: Center(child: CircularProgressIndicator()),
+            ),
           );
         }
-        final userData = userSnapshot.data!.data() as Map<String, dynamic>;
+        final userData =
+            (userSnapshot.data!.data() as Map<String, dynamic>?) ?? {};
         final String userAvatar = userData['avatarEmoji'] ?? '🧑‍🏫';
 
         return Scaffold(
-          backgroundColor: const Color(
-            0xFFF8FAFC,
-          ), // สีพื้นหลังเหมือนหน้าของนักเรียน
-          appBar: AppBar(
-            title: const Text('หน้าหลัก (อาจารย์)'),
+          appBar: buildGlassAppBar(
             automaticallyImplyLeading: false,
-            backgroundColor: Colors.white,
-            elevation: 1,
-            shadowColor: Colors.black12,
-            titleSpacing: 16,
-            titleTextStyle: const TextStyle(
-              color: Color(0xFF1E293B),
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+            title: Text(
+              _activeNavIndex == 1
+                  ? 'แชตกลุ่มโครงงาน'
+                  : _activeNavIndex == 2
+                      ? 'โปรไฟล์อาจารย์'
+                      : 'หน้าหลัก (อาจารย์)',
             ),
             actions: [
               IconButton(
                 icon: const Icon(
                   Icons.notifications_outlined,
-                  color: Color(0xFF64748B),
+                  color: AppColors.textSecondary,
                 ),
-                onPressed: () {
-                },
+                onPressed: () {},
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _activeNavIndex = 2;
-                  });
-                },
+                onTap: () => setState(() => _activeNavIndex = 2),
                 child: Container(
                   width: 36,
-                  height: 32,
+                  height: 36,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF4F46E5),
+                    gradient: AppColors.primaryGradient,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 1.5),
                   ),
@@ -214,7 +202,15 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
               const SizedBox(width: 16),
             ],
           ),
-          body: _pages[_activeNavIndex],
+          body: AnimatedSkyBackground(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: KeyedSubtree(
+                key: ValueKey(_activeNavIndex),
+                child: _buildPageForIndex(_activeNavIndex),
+              ),
+            ),
+          ),
           bottomNavigationBar: _buildBottomNavBar(),
         );
       },
@@ -222,32 +218,31 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   }
 
   Widget _buildBottomNavBar() {
-    return Container(
-      height: 90,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 10,
-            offset: Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(0, Icons.home_rounded, "Home"),
-          _buildNavItem(1, Icons.chat_bubble_rounded, "Chat"),
-          _buildNavItem(2, Icons.person_rounded, "Profile"),
-        ],
-      ),
+    return NavigationBar(
+      selectedIndex: _activeNavIndex,
+      onDestinationSelected: (index) => setState(() => _activeNavIndex = index),
+      backgroundColor: Colors.white.withValues(alpha: 0.88),
+      indicatorColor: AppColors.primarySoft,
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.home_rounded),
+          label: 'หน้าหลัก',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.chat_bubble_rounded),
+          label: 'แชต',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_rounded),
+          label: 'โปรไฟล์',
+        ),
+      ],
     );
   }
 
   Widget _buildDashboardContent() {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const Center(child: Text("ไม่พบผู้ใช้"));
+    if (user == null) return const Center(child: Text('ไม่พบผู้ใช้'));
 
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
@@ -259,7 +254,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text("เกิดข้อผิดพลาด: ${snapshot.error}"));
+          return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
         }
 
         final projectDocs = snapshot.data?.docs ?? [];
@@ -271,25 +266,25 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
             children: [
               _buildSummaryCard(projectDocs.length),
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 24, 16, 8),
+                padding: EdgeInsets.fromLTRB(16, 22, 16, 10),
                 child: Text(
-                  "โครงงานในที่ปรึกษา",
+                  'โครงงานในที่ปรึกษา',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
               _buildProjectList(projectDocs),
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 12),
                 child: Text(
-                  "เมนูลัด",
+                  'เมนูลัด',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
@@ -305,26 +300,52 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   Widget _buildSummaryCard(int projectCount) {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFEEF2FF), // Indigo light
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFC7D2FE)),
+        gradient: AppColors.primaryGradient,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.supervisor_account_rounded,
-            color: Color(0xFF4338CA),
-            size: 28,
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.supervisor_account_rounded,
+              color: Colors.white,
+              size: 30,
+            ),
           ),
-          const SizedBox(width: 12),
-          Text(
-            "มีโครงงานในที่ปรึกษา $projectCount กลุ่ม",
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF4338CA),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'โครงงานในความดูแล',
+                  style: TextStyle(fontSize: 13.5, color: Colors.white70),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$projectCount กลุ่มโครงงาน',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -334,56 +355,63 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
 
   Widget _buildProjectList(List<QueryDocumentSnapshot> projectDocs) {
     if (projectDocs.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 32.0),
-        child: Center(
+      return GlassTile(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(24),
+        child: const Center(
           child: Text(
-            "ยังไม่มีโครงงานในที่ปรึกษา",
-            style: TextStyle(color: Colors.grey, fontSize: 16),
+            'ยังไม่มีโครงงานในที่ปรึกษา\nกดปุ่ม "เข้าร่วมด้วยโค้ด" ด้านล่างเพื่อเพิ่มกลุ่ม',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
           ),
         ),
       );
     }
-    return ListView.builder(
+
+    return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: projectDocs.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final group = ProjectGroup.fromFirestore(projectDocs[index]);
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.only(bottom: 16.0),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.grey.shade200),
-          ),
-          child: InkWell(
-            onTap: () => _navigateToProjectDetails(group),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.folder_shared_outlined,
-                    color: Colors.indigo,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      group.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                  ),
-                ],
+        return GlassTile(
+          borderRadius: 18,
+          leftAccentColor: AppColors.primary,
+          padding: const EdgeInsets.all(16),
+          onTap: () => _navigateToProjectDetails(group),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.folder_shared_rounded,
+                  color: AppColors.primary,
+                  size: 24,
+                ),
               ),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  group.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15.5,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+              ),
+            ],
           ),
         );
       },
@@ -399,16 +427,25 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: 1.5,
+        childAspectRatio: 1.55,
         children: [
-          _buildQuickActionCard("📅", "ปฏิทินนัดหมาย", onTap: _showComingSoon),
-          _buildQuickActionCard("✅", "อนุมัติเอกสาร", onTap: _showComingSoon),
           _buildQuickActionCard(
-            "🧑‍🏫",
-            "เข้าร่วมด้วยโค้ด",
-            onTap: () {
-              _showJoinProjectDialog();
-            },
+            '📅',
+            'ปฏิทินนัดหมาย',
+            const Color(0xFFDBEAFE),
+            onTap: _showComingSoon,
+          ),
+          _buildQuickActionCard(
+            '✅',
+            'อนุมัติเอกสาร',
+            const Color(0xFFD1FAE5),
+            onTap: _showComingSoon,
+          ),
+          _buildQuickActionCard(
+            '🧑‍🏫',
+            'เข้าร่วมด้วยโค้ด',
+            const Color(0xFFBAE6FD),
+            onTap: _showJoinProjectDialog,
           ),
         ],
       ),
@@ -417,111 +454,50 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
 
   Widget _buildQuickActionCard(
     String icon,
-    String title, {
+    String title,
+    Color pastelColor, {
     VoidCallback? onTap,
   }) {
-    return GestureDetector(
+    return GlassTile(
+      borderRadius: 20,
+      tintColor: pastelColor.withValues(alpha: 0.72),
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 6,
-              offset: Offset(0, 3),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(icon, style: const TextStyle(fontSize: 30)),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
             ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(icon, style: const TextStyle(fontSize: 32)),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem(int index, IconData icon, String label) {
-    bool isActive = _activeNavIndex == index;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _activeNavIndex = index;
-        });
-      },
-      child: Container(
-        color: Colors.transparent,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isActive
-                  ? const Color(0xFF4F46E5)
-                  : const Color(0xFF94A3B8),
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            if (isActive)
-              Container(
-                width: 4,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF4F46E5),
-                  shape: BoxShape.circle,
-                ),
-              )
-            else
-              Text(
-                label,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Future<void> _joinProjectWithCode(String code) async {
     if (code.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('กรุณากรอกโค้ดเชิญ'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'กรุณากรอกโค้ดเชิญ', isError: true);
       return;
     }
 
     final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
     final userDoc = await FirebaseFirestore.instance
         .collection('users')
-        .doc(user!.uid)
+        .doc(user.uid)
         .get();
     if (!mounted) return;
     final userData = userDoc.data();
 
     if (userData == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ไม่พบข้อมูลผู้ใช้'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'ไม่พบข้อมูลผู้ใช้', isError: true);
       return;
     }
 
@@ -533,12 +509,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
     if (!mounted) return;
 
     if (query.docs.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ไม่พบโครงงานสำหรับโค้ดนี้'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showAppSnackBar(context, 'ไม่พบโครงงานสำหรับโค้ดนี้', isError: true);
       return;
     }
 
@@ -547,6 +518,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
       'uid': user.uid,
       'name': userData['name'],
       'emoji': userData['avatarEmoji'],
+      'role': userData['role'] ?? 'teacher',
     };
 
     await projectDoc.reference.update({
@@ -555,11 +527,6 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
     });
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('เข้าร่วมโครงงานสำเร็จ!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    showAppSnackBar(context, 'เข้าร่วมโครงงานสำเร็จ!', isSuccess: true);
   }
 }

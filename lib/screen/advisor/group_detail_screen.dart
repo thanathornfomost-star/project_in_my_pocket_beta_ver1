@@ -1,9 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
-// Mockup data for members
 class ProjectMember {
   final String name;
   final String emoji;
@@ -23,72 +23,64 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: const Text(
-          'รายละเอียดกลุ่มโครงงาน',
-          style: TextStyle(
-            color: Color(0xFF1E293B),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 1,
-        shadowColor: Colors.black12,
-        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildDetailCard(),
-            const SizedBox(height: 24),
-            const Text(
-              'สมาชิกในกลุ่ม',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
-              ),
+      appBar: buildGlassAppBar(title: const Text('รายละเอียดกลุ่มโครงงาน')),
+      body: AnimatedSkyBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildDetailCard(),
+                const SizedBox(height: 22),
+                const Text(
+                  'สมาชิกในกลุ่ม',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _buildMembersList(),
+                const SizedBox(height: 22),
+                _buildTaskList(widget.projectGroup.id),
+              ],
             ),
-            const SizedBox(height: 12),
-            _buildMembersList(),
-            const SizedBox(height: 24),
-            _buildTaskList(widget.projectGroup.id),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildDetailCard() {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: AppColors.primaryGradient,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.projectGroup.name,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.projectGroup.name,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
             ),
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 16),
-            _buildTaskProgress(widget.projectGroup.id),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          _buildTaskProgress(widget.projectGroup.id),
+        ],
       ),
     );
   }
@@ -111,61 +103,76 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         }
 
         final data = snapshot.data!.data() as Map<String, dynamic>;
-        final List<dynamic> membersData = data['members'] ?? [];
+        final List<dynamic> membersData = List<dynamic>.from(
+          data['members'] ?? [],
+        );
         if (membersData.isEmpty) {
-          return const Text("ไม่พบข้อมูลสมาชิก");
+          return const Text('ไม่พบข้อมูลสมาชิก');
         }
 
-        // Sort the list to put the advisor (current user) at the top
         final currentUserUid = FirebaseAuth.instance.currentUser?.uid;
         membersData.sort((a, b) {
           final aMap = a as Map<String, dynamic>;
           final bMap = b as Map<String, dynamic>;
-          if (aMap['uid'] == currentUserUid) {
-            return -1; // a (advisor) comes first
-          }
-          if (bMap['uid'] == currentUserUid) {
-            return 1; // b (advisor) comes first
-          }
-          return 0; // Keep original order for others
+          if (aMap['uid'] == currentUserUid) return -1;
+          if (bMap['uid'] == currentUserUid) return 1;
+          return 0;
         });
 
-        return Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.grey.shade200),
-          ),
+        return GlassTile(
+          borderRadius: 20,
           child: ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: membersData.length,
-            separatorBuilder: (context, index) => const Divider(height: 1),
+            separatorBuilder: (_, _) =>
+                const Divider(height: 1, color: AppColors.border),
             itemBuilder: (context, index) {
               final memberMap = membersData[index] as Map<String, dynamic>;
+              final isAdvisor =
+                  memberMap['uid'] == currentUserUid ||
+                  memberMap['role'] == 'teacher';
               return ListTile(
-                leading: Text(
-                  memberMap['emoji'] ?? '🧑‍💻',
-                  style: const TextStyle(fontSize: 24),
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.primarySoft,
+                  child: Text(
+                    memberMap['emoji'] ?? '🧑‍💻',
+                    style: const TextStyle(fontSize: 20),
+                  ),
                 ),
-                title: Text(memberMap['name'] ?? 'ไม่มีชื่อ'),
-                trailing:
-                    memberMap['uid'] == FirebaseAuth.instance.currentUser?.uid
-                    ? const Text(
-                        'ที่ปรึกษา',
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                title: Text(
+                  memberMap['name'] ?? 'ไม่มีชื่อ',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                trailing: isAdvisor
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'ที่ปรึกษา',
+                          style: TextStyle(
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
                         ),
                       )
                     : null,
               );
             },
-          ), // 🟢 เปลี่ยนจาก ); เป็น ), เพื่อให้ ListView อยู่ใน Card
-        ); // 🟢 ปิด Card ด้วย );
-      }, // 🟢 ปิด builder ของ StreamBuilder
-    ); // 🟢 ปิด return StreamBuilder
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildTaskProgress(String projectId) {
@@ -176,10 +183,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           .collection('tasks')
           .snapshots(),
       builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const SizedBox(height: 8); // Return empty space while loading
-        }
-        final tasks = snapshot.data?.docs ?? [];
+        if (!snapshot.hasData) return const SizedBox(height: 8);
+        final tasks = (snapshot.data?.docs ?? []).where(
+          (doc) => (doc.data() as Map<String, dynamic>)['isChapter'] != true,
+        );
         final totalTasks = tasks.length;
         final doneTasks = tasks
             .where(
@@ -191,42 +198,32 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'ความคืบหน้าของงาน',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF475569),
-              ),
-            ),
-            const SizedBox(height: 12),
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      height: 8,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        backgroundColor: Colors.blue.shade100,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Colors.blue,
-                        ),
-                      ),
-                    ),
-                  ),
+                const Text(
+                  'ความคืบหน้าของงาน',
+                  style: TextStyle(fontSize: 14, color: Colors.white70),
                 ),
-                const SizedBox(width: 12),
                 Text(
-                  "${(progress * 100).toInt()}%",
+                  '${(progress * 100).round()}% ($doneTasks/$totalTasks)',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: Colors.blue,
+                    color: Colors.white,
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
             ),
           ],
         );
@@ -246,18 +243,24 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return const Center(child: Text('ไม่มีงานที่ต้องทำ'));
+        final tasks = (snapshot.data?.docs ?? [])
+            .where((d) => (d.data() as Map<String, dynamic>)['isChapter'] != true)
+            .toList();
+
+        if (tasks.isEmpty) {
+          return GlassTile(
+            padding: const EdgeInsets.all(20),
+            child: const Center(
+              child: Text(
+                'ไม่มีงานที่ต้องทำ 🎉',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          );
         }
 
-        final tasks = snapshot.data!.docs;
-
-        return Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.grey.shade200),
-          ),
+        return GlassTile(
+          borderRadius: 20,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -266,9 +269,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 child: Text(
                   'งานที่ต้องทำ',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
@@ -276,17 +279,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: tasks.length,
-                separatorBuilder: (context, index) => const Divider(height: 1),
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, color: AppColors.border),
                 itemBuilder: (context, index) {
                   final taskData = tasks[index].data() as Map<String, dynamic>;
                   final dueDate = (taskData['dueDate'] as Timestamp?)?.toDate();
 
                   return ListTile(
-                    leading: const Icon(Icons.check_box_outline_blank),
-                    title: Text(taskData['title'] ?? 'ไม่มีชื่องาน'),
+                    leading: const Icon(
+                      Icons.radio_button_unchecked,
+                      color: AppColors.primary,
+                    ),
+                    title: Text(
+                      taskData['title'] ?? 'ไม่มีชื่องาน',
+                      style: const TextStyle(color: AppColors.textPrimary),
+                    ),
                     subtitle: dueDate != null
                         ? Text(
                             'กำหนดส่ง: ${dueDate.day}/${dueDate.month}/${dueDate.year}',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
                           )
                         : null,
                   );

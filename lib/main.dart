@@ -1,7 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/splash_screen.dart';
-import 'firebase_options.dart'; // ไฟล์ที่ได้จาก FlutterFire CLI
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,15 +32,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      debugShowCheckedModeBanner: false,
       title: 'Project in My Pocket',
-      theme: ThemeData(
-        primarySwatch: Colors.blue, // สามารถเปลี่ยนสีธีมได้ตามต้องการ
-      ),
+      theme: AppTheme.light,
       home: const SplashScreen(),
     );
   }

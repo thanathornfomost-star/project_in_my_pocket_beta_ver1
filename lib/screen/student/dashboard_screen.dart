@@ -7,6 +7,7 @@ import 'package:project_in_my_pocket_beta_ver1/screen/student/learn_screen.dart'
 import 'package:project_in_my_pocket_beta_ver1/screen/student/profile_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/task_board_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 import 'package:project_in_my_pocket_beta_ver1/util/project_templates.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -164,7 +165,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 userProjects,
                 userData,
               ),
-              body: _AnimatedBackground(
+              body: AnimatedSkyBackground(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 250),
                   child: KeyedSubtree(
@@ -327,15 +328,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 );
               }
               if (!taskSnapshot.hasData || taskSnapshot.data!.docs.isEmpty) {
-                return Container(
-                  width: double.infinity,
+                return GlassTile(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
                   child: Column(
                     children: [
                       Icon(
@@ -574,14 +569,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _showCreateProjectBottomSheet(Map<String, dynamic> userData) {
+  Future<void> _showCreateProjectBottomSheet(
+    Map<String, dynamic> userData,
+  ) async {
     String localType = "NSC";
     final ctrlTh = TextEditingController(text: "");
     final ctrlEn = TextEditingController(text: "");
     DateTimeRange? localRange;
     bool isLoadingInSheet = false;
 
-    showModalBottomSheet(
+    final createdProjectId = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -891,25 +888,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       );
 
                                       if (context.mounted) {
-                                        Navigator.pop(context);
-                                        ScaffoldMessenger.of(
+                                        Navigator.pop(
                                           context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'สร้างโครงงานสำเร็จเรียบร้อย!',
-                                            ),
-                                            backgroundColor: Colors.green,
-                                          ),
+                                          newProjectRef.id,
                                         );
-                                        // เปิดฟอร์มกรอกข้อมูลเล่มโครงงานต่อทันที
-                                        if (mounted) {
-                                          showReportFormSheet(
-                                            this.context,
-                                            projectId: newProjectRef.id,
-                                            isNew: true,
-                                          );
-                                        }
                                       }
                                     } catch (e) {
                                       debugPrint(
@@ -965,6 +947,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           },
         );
       },
+    );
+
+    if (!mounted || createdProjectId == null) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('สร้างโครงงานสำเร็จเรียบร้อย!'),
+        backgroundColor: Colors.green,
+      ),
+    );
+    await showReportFormSheet(
+      context,
+      projectId: createdProjectId,
+      isNew: true,
     );
   }
 
@@ -1225,7 +1221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           title: const Row(
             children: [
-              Icon(Icons.group_add_outlined, color: const Color(0xFF2563EB)),
+              Icon(Icons.group_add_outlined, color: Color(0xFF2563EB)),
               SizedBox(width: 8),
               Text(
                 'เชิญเพื่อนเข้าร่วม',
@@ -1351,22 +1347,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               return aName.compareTo(bName);
             });
 
-            return Container(
+            return GlassTile(
               margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: ListView.separated(
+              borderRadius: 20,
+              child: ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: members.length,
@@ -1474,8 +1458,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     );
                   },
                 ),
-              ),
-            );
+              );
           },
         ),
       ],
@@ -1585,61 +1568,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: child,
         ),
       ),
-      child: Card(
+      child: GlassTile(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() => _activeNavIndex = 2),
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: color, width: 6)),
-            ),
-            padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        match?.group(1) ?? title,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                      if (match != null)
-                        Text(
-                          match.group(2)!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      const SizedBox(height: 6),
-                      Text(
-                        status,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: color,
-                        ),
-                      ),
-                    ],
+        borderRadius: 18,
+        leftAccentColor: color,
+        onTap: () => setState(() => _activeNavIndex = 2),
+        padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    match?.group(1) ?? title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1E293B),
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'ทำเสร็จแล้ว',
-                  iconSize: 32,
-                  color: color,
-                  icon: const Icon(Icons.radio_button_unchecked),
-                  onPressed: () => taskDoc.reference.update({'isDone': true}),
-                ),
-              ],
+                  if (match != null)
+                    Text(
+                      match.group(2)!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            IconButton(
+              tooltip: 'ทำเสร็จแล้ว',
+              iconSize: 32,
+              color: color,
+              icon: const Icon(Icons.radio_button_unchecked),
+              onPressed: () => taskDoc.reference.update({'isDone': true}),
+            ),
+          ],
         ),
       ),
     );
@@ -1652,10 +1628,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     bool isEnabled = true,
   }) {
     final color = switch (icon) {
-      "📋" => const Color(0xFFDBEAFE),
-      "💬" => const Color(0xFFD1FAE5),
-      "📘" => const Color(0xFFBAE6FD),
-      _ => const Color(0xFFFEF3C7),
+      "📋" => const Color(0xFFDBEAFE).withValues(alpha: 0.72),
+      "💬" => const Color(0xFFD1FAE5).withValues(alpha: 0.72),
+      "📘" => const Color(0xFFBAE6FD).withValues(alpha: 0.72),
+      _ => const Color(0xFFFEF3C7).withValues(alpha: 0.72),
     };
     var pressed = false;
     // การ์ดเด้งเข้ามาตอนเปิดหน้า และยุบเล็กน้อยตอนกด
@@ -1669,14 +1645,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (context, setCardState) => AnimatedScale(
           scale: pressed ? 0.94 : 1,
           duration: const Duration(milliseconds: 120),
-          child: Material(
-            color: color,
-            borderRadius: BorderRadius.circular(20),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+          child: GestureDetector(
+            onTapDown: isEnabled ? (_) => setCardState(() => pressed = true) : null,
+            onTapUp: isEnabled ? (_) => setCardState(() => pressed = false) : null,
+            onTapCancel: isEnabled ? () => setCardState(() => pressed = false) : null,
+            child: GlassTile(
+              borderRadius: 20,
+              tintColor: color,
               onTap: isEnabled ? onTap : null,
-              onHighlightChanged: (value) =>
-                  setCardState(() => pressed = value),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -1711,92 +1687,85 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<QueryDocumentSnapshot> projects,
     Map<String, dynamic> userData,
   ) {
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(56.0),
-      child: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.white,
-        elevation: 1,
-        shadowColor: Colors.black12,
-        titleSpacing: 16,
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: hasProject
-                    ? () => _showProjectSelectionDropdown(projects, userData)
-                    : null,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        projectTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                        ),
+    return buildGlassAppBar(
+      automaticallyImplyLeading: false,
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: hasProject
+                  ? () => _showProjectSelectionDropdown(projects, userData)
+                  : null,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      projectTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
                       ),
                     ),
-                    if (hasProject)
-                      const Icon(
-                        Icons.arrow_drop_down,
-                        color: Color(0xFF64748B),
-                        size: 20,
-                      ),
-                  ],
-                ),
+                  ),
+                  if (hasProject)
+                    const Icon(
+                      Icons.arrow_drop_down,
+                      color: Color(0xFF64748B),
+                      size: 20,
+                    ),
+                ],
               ),
             ),
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(
-                    Icons.group_add_outlined,
-                    color: Color(0xFF64748B),
-                  ),
-                  tooltip: 'เข้าร่วมโครงงาน',
-                  onPressed: () {
-                    _showJoinProjectDialog(userData);
-                  },
+          ),
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.group_add_outlined,
+                  color: Color(0xFF64748B),
                 ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.notifications_outlined,
-                    color: Color(0xFF64748B),
-                  ),
-                  onPressed: () {},
+                tooltip: 'เข้าร่วมโครงงาน',
+                onPressed: () {
+                  _showJoinProjectDialog(userData);
+                },
+              ),
+              IconButton(
+                icon: const Icon(
+                  Icons.notifications_outlined,
+                  color: Color(0xFF64748B),
                 ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _activeNavIndex = 4;
-                    });
-                  },
-                  child: Container(
-                    width: 36,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2563EB),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
+                onPressed: () {},
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _activeNavIndex = 4;
+                  });
+                },
+                child: Container(
+                  width: 36,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2563EB),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: Center(
+                    child: Text(
+                      userAvatar,
+                      style: const TextStyle(fontSize: 16),
                     ),
-                    child: Center(
-                      child: Text(
-                        userAvatar,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    ),
                   ),
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1805,7 +1774,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return NavigationBar(
       selectedIndex: _activeNavIndex,
       onDestinationSelected: (index) => setState(() => _activeNavIndex = index),
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.white.withValues(alpha: 0.88),
       indicatorColor: const Color(0xFFDBEAFE),
       destinations: const [
         NavigationDestination(
@@ -1828,101 +1797,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           icon: Icon(Icons.person_rounded),
           label: 'โปรไฟล์',
         ),
-      ],
-    );
-  }
-}
-
-/// พื้นหลังสีพาสเทลที่ลอยช้าๆ
-class _AnimatedBackground extends StatefulWidget {
-  const _AnimatedBackground({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_AnimatedBackground> createState() => _AnimatedBackgroundState();
-}
-
-class _AnimatedBackgroundState extends State<_AnimatedBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 8),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // หยุดเคลื่อนไหวถ้าผู้ใช้ปิดอนิเมชันในเครื่อง
-    if (MediaQuery.of(context).disableAnimations) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _blob(Color color, double size, Alignment from, Alignment to) {
-    return AlignTransition(
-      alignment: AlignmentTween(
-        begin: from,
-        end: to,
-      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut)),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-            ),
-          ),
-        ),
-        RepaintBoundary(
-          child: Stack(
-            children: [
-              _blob(
-                const Color(0x9993C5FD),
-                360,
-                const Alignment(-1.8, -0.9),
-                const Alignment(0.6, -0.4),
-              ),
-              _blob(
-                const Color(0x99BAE6FD),
-                320,
-                const Alignment(1.8, -0.1),
-                const Alignment(-0.8, 0.4),
-              ),
-              _blob(
-                const Color(0x997DD3FC),
-                340,
-                const Alignment(-1.4, 1.2),
-                const Alignment(1.2, 0.6),
-              ),
-            ],
-          ),
-        ),
-        widget.child,
       ],
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
@@ -8,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
 // --- Data Models ---
 
@@ -88,13 +90,13 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F9FF),
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text(
           'บอร์ดโครงงาน',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: 0.84),
         foregroundColor: const Color(0xFF1E293B),
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -119,82 +121,80 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           indicatorWeight: 4,
         ),
       ),
-      body: _AnimatedBackground(
-        child: StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('Events')
-              .doc(widget.projectId)
-              .collection('tasks')
-              .orderBy('createdAt')
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('Events')
+            .doc(widget.projectId)
+            .collection('tasks')
+            .orderBy('createdAt')
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
+          }
+
+          final allTasks = snapshot.data?.docs ?? [];
+
+          // --- Client-Side Sorting ---
+          // Sort by the 'order' field first to respect the template order.
+          // Custom tasks without an 'order' field are placed at the end.
+          allTasks.sort((a, b) {
+            final aData = a.data() as Map<String, dynamic>;
+            final bData = b.data() as Map<String, dynamic>;
+            final aOrder = aData['order'] as int?;
+            final bOrder = bData['order'] as int?;
+
+            // If both have an order, compare them.
+            if (aOrder != null && bOrder != null) {
+              return aOrder.compareTo(bOrder);
             }
-            if (snapshot.hasError) {
-              return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
+            // If only 'a' has an order, it comes first.
+            if (aOrder != null) {
+              return -1;
             }
-
-            final allTasks = snapshot.data?.docs ?? [];
-
-            // --- Client-Side Sorting ---
-            // Sort by the 'order' field first to respect the template order.
-            // Custom tasks without an 'order' field are placed at the end.
-            allTasks.sort((a, b) {
-              final aData = a.data() as Map<String, dynamic>;
-              final bData = b.data() as Map<String, dynamic>;
-              final aOrder = aData['order'] as int?;
-              final bOrder = bData['order'] as int?;
-
-              // If both have an order, compare them.
-              if (aOrder != null && bOrder != null) {
-                return aOrder.compareTo(bOrder);
-              }
-              // If only 'a' has an order, it comes first.
-              if (aOrder != null) {
-                return -1;
-              }
-              // If only 'b' has an order, it comes first.
-              if (bOrder != null) {
-                return 1;
-              }
-              // If neither has an order (two custom tasks), maintain their original relative order (or treat as equal).
-              return 0;
-            });
-
-            final templateChapterIds = {
-              for (final doc in allTasks)
-                if ((doc.data() as Map)['isTemplate'] == true &&
-                    (doc.data() as Map)['isChapter'] == true)
-                  doc.id,
-            };
-            bool isDocument(QueryDocumentSnapshot doc) {
-              final data = doc.data() as Map;
-              return data['isTemplate'] == true ||
-                  templateChapterIds.contains(data['parentChapterId']);
+            // If only 'b' has an order, it comes first.
+            if (bOrder != null) {
+              return 1;
             }
+            // If neither has an order (two custom tasks), maintain their original relative order (or treat as equal).
+            return 0;
+          });
 
-            final templateTasks = allTasks.where(isDocument).toList();
-            final userTasks = allTasks.where((d) => !isDocument(d)).toList();
+          final templateChapterIds = {
+            for (final doc in allTasks)
+              if ((doc.data() as Map)['isTemplate'] == true &&
+                  (doc.data() as Map)['isChapter'] == true)
+                doc.id,
+          };
+          bool isDocument(QueryDocumentSnapshot doc) {
+            final data = doc.data() as Map;
+            return data['isTemplate'] == true ||
+                templateChapterIds.contains(data['parentChapterId']);
+          }
 
-            return TabBarView(
-              controller: _tabController,
-              children: [
-                _BookInfoTab(projectId: widget.projectId),
-                _DocumentTasksView(
-                  templateTasks: templateTasks,
-                  projectId: widget.projectId,
-                  teamMembers: _teamMembers,
-                ),
-                _UserTasksView(
-                  userTasks: userTasks,
-                  projectId: widget.projectId,
-                  teamMembers: _teamMembers,
-                ),
-              ],
-            );
-          },
-        ),
+          final templateTasks = allTasks.where(isDocument).toList();
+          final userTasks = allTasks.where((d) => !isDocument(d)).toList();
+
+          return TabBarView(
+            controller: _tabController,
+            children: [
+              _BookInfoTab(projectId: widget.projectId),
+              _DocumentTasksView(
+                templateTasks: templateTasks,
+                projectId: widget.projectId,
+                teamMembers: _teamMembers,
+              ),
+              _UserTasksView(
+                userTasks: userTasks,
+                projectId: widget.projectId,
+                teamMembers: _teamMembers,
+              ),
+            ],
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddTaskDialog(
@@ -225,8 +225,8 @@ class _DocumentTasksView extends StatelessWidget {
   });
 
   Map<DocumentSnapshot, List<DocumentSnapshot>> _groupTasks(
-      List<DocumentSnapshot> tasks,
-      ) {
+    List<DocumentSnapshot> tasks,
+  ) {
     final Map<DocumentSnapshot, List<DocumentSnapshot>> chapters = {};
     DocumentSnapshot? currentChapter;
 
@@ -524,8 +524,9 @@ class _ChapterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = chapter.data() as Map<String, dynamic>;
     final total = subTasks.length;
-    final done =
-        subTasks.where((d) => (d.data() as Map)['isDone'] == true).length;
+    final done = subTasks
+        .where((d) => (d.data() as Map)['isDone'] == true)
+        .length;
     final complete = total > 0 && done == total;
     // แต่ละบทได้สีวนตามลำดับ
     const palette = [
@@ -539,13 +540,9 @@ class _ChapterCard extends StatelessWidget {
     final base = palette[(order ~/ 4) % palette.length];
     final color = complete ? const Color(0xFF059669) : base;
 
-    return Card(
+    return GlassTile(
       margin: const EdgeInsets.only(bottom: 10),
-      color: Colors.white,
-      elevation: 2,
-      shadowColor: Colors.black26,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
+      borderRadius: 20,
       child: ExpansionTile(
         iconColor: color,
         collapsedIconColor: color,
@@ -621,7 +618,8 @@ class _TaskTile extends StatelessWidget {
     final assigned = data['assignedTo'] as Map<String, dynamic>?;
     final hasContent = (data['content'] ?? '').toString().trim().isNotEmpty;
     final isDocument = data['isTemplate'] == true;
-    final overdue = due != null &&
+    final overdue =
+        due != null &&
         !isDone &&
         due.isBefore(DateUtils.dateOnly(DateTime.now()));
     final color = isDone
@@ -638,54 +636,38 @@ class _TaskTile extends StatelessWidget {
       }
     }
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(40 * (1 - t), 0),
-          child: child,
-        ),
-      ),
-      child: Card(
-        margin: const EdgeInsets.only(top: 10),
-        color: isDone ? const Color(0xFFD1FAE5) : Colors.white,
-        elevation: 2,
-        shadowColor: Colors.black26,
-        clipBehavior: Clip.antiAlias,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: color, width: 6)),
+    return GlassTile(
+      margin: const EdgeInsets.only(top: 10),
+      borderRadius: 16,
+      tintColor: isDone
+          ? const Color(0xFFD1FAE5).withValues(alpha: 0.80)
+          : Colors.white.withValues(alpha: 0.78),
+      leftAccentColor: color,
+      child: ListTile(
+        onTap: toggle,
+        contentPadding: const EdgeInsets.only(left: 12, right: 4),
+        leading: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          transitionBuilder: (child, animation) =>
+              ScaleTransition(scale: animation, child: child),
+          child: Icon(
+            isDone ? Icons.check_circle : Icons.radio_button_unchecked,
+            key: ValueKey(isDone),
+            color: color,
+            size: 28,
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              onTap: toggle,
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              leading: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: Icon(
-                  isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-                  key: ValueKey(isDone),
-                  color: color,
-                  size: 28,
-                ),
-              ),
-              title: Text(
-                data['title'] ?? 'ไม่มีชื่องาน',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isDone ? Colors.grey : const Color(0xFF1E293B),
-                  decoration: isDone ? TextDecoration.lineThrough : null,
-                ),
-              ),
-              subtitle: due == null && assigned == null && !hasContent
-                  ? null
-                  : Text(
+        ),
+        title: Text(
+          data['title'] ?? 'ไม่มีชื่องาน',
+          style: TextStyle(
+            fontSize: 14,
+            color: isDone ? Colors.grey : const Color(0xFF1E293B),
+            decoration: isDone ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        subtitle: due == null && assigned == null && !hasContent
+            ? null
+            : Text(
                 [
                   if (due != null)
                     '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
@@ -698,32 +680,29 @@ class _TaskTile extends StatelessWidget {
                   color: overdue ? color : const Color(0xFF64748B),
                 ),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isDocument)
-                    IconButton(
-                      tooltip: 'เขียนเนื้อหาของหัวข้อนี้',
-                      icon: Icon(
-                        hasContent ? Icons.article : Icons.edit_note,
-                        color: const Color(0xFF2563EB),
-                      ),
-                      onPressed: () => showContentSheet(context, taskDoc),
-                    ),
-                  IconButton(
-                    tooltip: 'แก้ไขงาน',
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    onPressed: () => _showEditTaskDialog(
-                      context,
-                      taskDoc: taskDoc,
-                      projectId: projectId,
-                      teamMembers: teamMembers,
-                    ),
-                  ),
-                ],
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isDocument)
+              IconButton(
+                tooltip: 'เขียนเนื้อหาของหัวข้อนี้',
+                icon: Icon(
+                  hasContent ? Icons.article : Icons.edit_note,
+                  color: const Color(0xFF2563EB),
+                ),
+                onPressed: () => showContentSheet(context, taskDoc),
+              ),
+            IconButton(
+              tooltip: 'แก้ไขงาน',
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              onPressed: () => _showEditTaskDialog(
+                context,
+                taskDoc: taskDoc,
+                projectId: projectId,
+                teamMembers: teamMembers,
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -733,11 +712,11 @@ class _TaskTile extends StatelessWidget {
 // --- Dialog Functions ---
 
 void _showAddTaskDialog(
-    BuildContext context, {
-      required String projectId,
-      required List<Member> teamMembers,
-      String? parentChapterId,
-    }) {
+  BuildContext context, {
+  required String projectId,
+  required List<Member> teamMembers,
+  String? parentChapterId,
+}) {
   _showTaskFormDialog(
     context,
     projectId: projectId,
@@ -747,11 +726,11 @@ void _showAddTaskDialog(
 }
 
 void _showEditTaskDialog(
-    BuildContext context, {
-      required DocumentSnapshot taskDoc,
-      required String projectId,
-      required List<Member> teamMembers,
-    }) {
+  BuildContext context, {
+  required DocumentSnapshot taskDoc,
+  required String projectId,
+  required List<Member> teamMembers,
+}) {
   final taskData = taskDoc.data() as Map<String, dynamic>;
   final String? parentChapterId = taskData['parentChapterId'] as String?;
 
@@ -764,13 +743,13 @@ void _showEditTaskDialog(
   );
 }
 
-void _showTaskFormDialog(
-    BuildContext context, {
-      DocumentSnapshot? taskDoc,
-      required String projectId,
-      required List<Member> teamMembers,
-      String? parentChapterId,
-    }) {
+Future<void> _showTaskFormDialog(
+  BuildContext context, {
+  DocumentSnapshot? taskDoc,
+  required String projectId,
+  required List<Member> teamMembers,
+  String? parentChapterId,
+}) async {
   final bool isEditing = taskDoc != null;
   final taskData = isEditing ? taskDoc.data() as Map<String, dynamic> : null;
 
@@ -781,233 +760,308 @@ void _showTaskFormDialog(
   if (taskData?['assignedTo'] != null && teamMembers.isNotEmpty) {
     try {
       selectedMember = teamMembers.firstWhere(
-            (m) => m.id == taskData!['assignedTo']['uid'],
+        (m) => m.id == taskData!['assignedTo']['uid'],
       );
     } catch (e) {
-      // If member not found in the current list, leave selectedMember as null.
-      // The dropdown will show the hint text.
       selectedMember = null;
     }
   }
 
-  showModalBottomSheet(
+  bool isSaving = false;
+  String? errorMessage;
+
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
     ),
-    builder: (context) {
+    builder: (sheetContext) {
       return StatefulBuilder(
-        builder: (BuildContext context, StateSetter setModalState) {
+        builder: (BuildContext sheetContext, StateSetter setModalState) {
           return Padding(
             padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
-              left: 20,
-              right: 20,
-              top: 20,
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
             ),
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isEditing ? "แก้ไขงาน" : "สร้างงานใหม่",
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          isEditing ? "แก้ไขงาน" : "สร้างงานใหม่",
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: isSaving
+                              ? null
+                              : () {
+                                  FocusScope.of(sheetContext).unfocus();
+                                  Navigator.pop(sheetContext);
+                                },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: titleController,
+                      enabled: !isSaving,
+                      decoration: InputDecoration(
+                        labelText: 'ชื่องาน',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: titleController,
-                    decoration: InputDecoration(
-                      labelText: 'ชื่องาน',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'กรุณาใส่ชื่องาน'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      "กำหนดส่ง",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black54,
                       ),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'กรุณาใส่ชื่องาน'
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "กำหนดส่ง",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black54,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
-                      );
-                      if (picked != null) {
-                        setModalState(() => selectedDate = picked);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            selectedDate != null
-                                ? "${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}"
-                                : "ไม่ได้กำหนด",
-                          ),
-                          const Icon(
-                            Icons.calendar_today,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "มอบหมายให้",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black54,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<Member>(
-                    initialValue: selectedMember,
-                    hint: const Text('เลือกสมาชิกในทีม'),
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                      ),
-                    ),
-                    items: teamMembers
-                        .map(
-                          (m) => DropdownMenuItem<Member>(
-                        value: m,
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      onTap: isSaving
+                          ? null
+                          : () async {
+                              final picked = await showDatePicker(
+                                context: sheetContext,
+                                initialDate: selectedDate ?? DateTime.now(),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2030),
+                              );
+                              if (picked != null) {
+                                setModalState(() => selectedDate = picked);
+                              }
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              m.emoji,
-                              style: const TextStyle(fontSize: 18),
+                              selectedDate != null
+                                  ? "${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}"
+                                  : "ไม่ได้กำหนด",
                             ),
-                            const SizedBox(width: 8),
-                            Text(m.name),
+                            const Icon(
+                              Icons.calendar_today,
+                              color: Color(0xFF2563EB),
+                            ),
                           ],
                         ),
                       ),
-                    )
-                        .toList(),
-                    onChanged: (m) => setModalState(() => selectedMember = m),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text("ยกเลิก"),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      "มอบหมายให้",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<Member>(
+                      initialValue: selectedMember,
+                      hint: const Text('เลือกสมาชิกในทีม'),
+                      decoration: InputDecoration(
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            if (formKey.currentState!.validate()) {
-                              final data = {
-                                'title': titleController.text.trim(),
-                                'dueDate': selectedDate != null
-                                    ? Timestamp.fromDate(selectedDate!)
-                                    : null,
-                                'assignedTo': selectedMember?.toMap(),
-                                'isTemplate': taskData?['isTemplate'] ?? false,
-                                'isChapter': taskData?['isChapter'] ?? false,
-                                'parentChapterId':
-                                ?parentChapterId, // Add parentChapterId
-                              };
-
-                              try {
-                                if (isEditing) {
-                                  await taskDoc.reference.update(data);
-                                } else {
-                                  data['isDone'] = false;
-                                  data['createdAt'] =
-                                      FieldValue.serverTimestamp();
-                                  await FirebaseFirestore.instance
-                                      .collection('Events')
-                                      .doc(projectId)
-                                      .collection('tasks')
-                                      .add(data);
-                                  // After adding a sub-task, check its parent chapter
-                                  if (parentChapterId != null) {
-                                    _checkAndToggleParentChapter(
-                                      projectId,
-                                      parentChapterId,
-                                    );
-                                  }
-                                }
-                                if (context.mounted) Navigator.pop(context);
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('เกิดข้อผิดพลาด: $e'),
-                                    ),
-                                  );
-                                }
-                              }
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2563EB),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                      items: teamMembers
+                          .map(
+                            (m) => DropdownMenuItem<Member>(
+                              value: m,
+                              child: Row(
+                                children: [
+                                  Text(
+                                    m.emoji,
+                                    style: const TextStyle(fontSize: 18),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(m.name),
+                                ],
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            isEditing ? "บันทึก" : "สร้างงาน",
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                          )
+                          .toList(),
+                      onChanged: isSaving
+                          ? null
+                          : (m) => setModalState(() => selectedMember = m),
+                    ),
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        errorMessage!,
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontSize: 13,
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 20),
-                ],
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () {
+                                    FocusScope.of(sheetContext).unfocus();
+                                    Navigator.pop(sheetContext);
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text("ยกเลิก"),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () async {
+                                    if (!formKey.currentState!.validate()) {
+                                      return;
+                                    }
+                                    FocusScope.of(sheetContext).unfocus();
+                                    setModalState(() {
+                                      isSaving = true;
+                                      errorMessage = null;
+                                    });
+
+                                    final data = <String, dynamic>{
+                                      'title': titleController.text.trim(),
+                                      'dueDate': selectedDate != null
+                                          ? Timestamp.fromDate(selectedDate!)
+                                          : null,
+                                      'assignedTo': selectedMember?.toMap(),
+                                      'isTemplate':
+                                          taskData?['isTemplate'] ?? false,
+                                      'isChapter':
+                                          taskData?['isChapter'] ?? false,
+                                      'parentChapterId': ?parentChapterId,
+                                    };
+
+                                    try {
+                                      if (isEditing) {
+                                        await taskDoc.reference
+                                            .update(data)
+                                            .timeout(
+                                              const Duration(seconds: 6),
+                                            );
+                                      } else {
+                                        data['isDone'] = false;
+                                        data['createdAt'] =
+                                            FieldValue.serverTimestamp();
+                                        await FirebaseFirestore.instance
+                                            .collection('Events')
+                                            .doc(projectId)
+                                            .collection('tasks')
+                                            .add(data)
+                                            .timeout(
+                                              const Duration(seconds: 6),
+                                            );
+                                        if (parentChapterId != null) {
+                                          unawaited(
+                                            _checkAndToggleParentChapter(
+                                              projectId,
+                                              parentChapterId,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                      if (sheetContext.mounted) {
+                                        Navigator.pop(sheetContext);
+                                      }
+                                      if (context.mounted) {
+                                        showAppSnackBar(
+                                          context,
+                                          isEditing
+                                              ? 'บันทึกการแก้ไขงานแล้ว'
+                                              : 'สร้างงานใหม่แล้ว',
+                                          isSuccess: true,
+                                        );
+                                      }
+                                    } on TimeoutException {
+                                      if (sheetContext.mounted) {
+                                        Navigator.pop(sheetContext);
+                                      }
+                                      if (context.mounted) {
+                                        showAppSnackBar(
+                                          context,
+                                          'บันทึกในเครื่องแล้ว กำลังซิงค์กับเซิร์ฟเวอร์',
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (sheetContext.mounted) {
+                                        setModalState(() {
+                                          isSaving = false;
+                                          errorMessage = 'บันทึกไม่สำเร็จ: $e';
+                                        });
+                                      }
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: isSaving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(
+                                    isEditing ? "บันทึก" : "สร้างงาน",
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1015,13 +1069,14 @@ void _showTaskFormDialog(
       );
     },
   );
+  titleController.dispose();
 }
 
 // --- Utility function to check and toggle parent chapter status ---
 Future<void> _checkAndToggleParentChapter(
-    String projectId,
-    String parentChapterId,
-    ) async {
+  String projectId,
+  String parentChapterId,
+) async {
   try {
     final subTasksSnapshot = await FirebaseFirestore.instance
         .collection('Events')
@@ -1077,10 +1132,10 @@ const _reportFields = <(String, String, int)>[
 
 /// ฟอร์มกรอกข้อมูลเล่มโครงงาน (เปิดอัตโนมัติหลังสร้างโครงงานใหม่)
 Future<void> showReportFormSheet(
-    BuildContext context, {
-      required String projectId,
-      bool isNew = false,
-    }) async {
+  BuildContext context, {
+  required String projectId,
+  bool isNew = false,
+}) async {
   final ref = FirebaseFirestore.instance.collection('Events').doc(projectId);
   final project = (await ref.get()).data() ?? {};
   if (!context.mounted) return;
@@ -1097,6 +1152,9 @@ Future<void> showReportFormSheet(
       f.$1: TextEditingController(text: saved[f.$1]?.toString() ?? ''),
   };
 
+  bool isSaving = false;
+  String? errorMessage;
+
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1104,68 +1162,133 @@ Future<void> showReportFormSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isNew ? 'โครงงานสร้างเสร็จแล้ว 🎉' : 'ข้อมูลเล่มโครงงาน',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'ข้อมูลนี้จะถูกใส่ในหน้าปกและบทที่ 1 ของเล่มโครงงาน '
-                  'ข้ามไปก่อนแล้วกรอกทีหลังได้',
-              style: TextStyle(color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            for (final f in _reportFields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: TextField(
-                  controller: controllers[f.$1],
-                  minLines: f.$3 > 1 ? 2 : 1,
-                  maxLines: f.$3,
-                  keyboardType: f.$3 > 1
-                      ? TextInputType.multiline
-                      : TextInputType.text,
-                  decoration: InputDecoration(
-                    labelText: f.$2,
-                    alignLabelWithHint: true,
-                  ),
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setSheetState) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isNew ? 'โครงงานสร้างเสร็จแล้ว 🎉' : 'ข้อมูลเล่มโครงงาน',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: Text(isNew ? 'ข้ามไปก่อน' : 'ยกเลิก'),
+              const SizedBox(height: 4),
+              const Text(
+                'ข้อมูลนี้จะถูกใส่ในหน้าปกและบทที่ 1 ของเล่มโครงงาน '
+                'ข้ามไปก่อนแล้วกรอกทีหลังได้',
+                style: TextStyle(color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 16),
+              for (final f in _reportFields)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: controllers[f.$1],
+                    enabled: !isSaving,
+                    minLines: f.$3 > 1 ? 2 : 1,
+                    maxLines: f.$3,
+                    keyboardType: f.$3 > 1
+                        ? TextInputType.multiline
+                        : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: f.$2,
+                      alignLabelWithHint: true,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      await ref.set({
-                        'report': {
-                          for (final f in _reportFields)
-                            f.$1: controllers[f.$1]!.text.trim(),
-                        },
-                      }, SetOptions(merge: true));
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
-                    },
-                    child: const Text('บันทึก'),
-                  ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMessage!,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 13),
                 ),
+                const SizedBox(height: 8),
               ],
-            ),
-          ],
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () {
+                              FocusScope.of(sheetContext).unfocus();
+                              Navigator.pop(sheetContext);
+                            },
+                      child: Text(isNew ? 'ข้ามไปก่อน' : 'ยกเลิก'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              FocusScope.of(sheetContext).unfocus();
+                              setSheetState(() {
+                                isSaving = true;
+                                errorMessage = null;
+                              });
+                              try {
+                                await ref
+                                    .set({
+                                      'report': {
+                                        for (final f in _reportFields)
+                                          f.$1: controllers[f.$1]!.text.trim(),
+                                      },
+                                    }, SetOptions(merge: true))
+                                    .timeout(const Duration(seconds: 6));
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    'บันทึกข้อมูลเล่มแล้ว ✅',
+                                    isSuccess: true,
+                                  );
+                                }
+                              } on TimeoutException {
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    'บันทึกในเครื่องแล้ว กำลังซิงค์กับเซิร์ฟเวอร์',
+                                  );
+                                }
+                              } catch (e) {
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    errorMessage = 'บันทึกไม่สำเร็จ: $e';
+                                  });
+                                }
+                              }
+                            },
+                      child: isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('บันทึก'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -1191,10 +1314,8 @@ class _BookInfoTabState extends State<_BookInfoTab> {
   bool _loading = true;
   bool _saving = false;
 
-  DocumentReference<Map<String, dynamic>> get _ref => FirebaseFirestore
-      .instance
-      .collection('Events')
-      .doc(widget.projectId);
+  DocumentReference<Map<String, dynamic>> get _ref =>
+      FirebaseFirestore.instance.collection('Events').doc(widget.projectId);
 
   @override
   void initState() {
@@ -1229,23 +1350,30 @@ class _BookInfoTabState extends State<_BookInfoTab> {
   }
 
   Future<void> _save() async {
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
-      await _ref.set({
-        'report': {
-          for (final f in _reportFields) f.$1: _controllers[f.$1]!.text.trim(),
-        },
-      }, SetOptions(merge: true));
+      await _ref
+          .set({
+            'report': {
+              for (final f in _reportFields)
+                f.$1: _controllers[f.$1]!.text.trim(),
+            },
+          }, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 6));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('บันทึกข้อมูลเล่มแล้ว ✅')),
+        showAppSnackBar(context, 'บันทึกข้อมูลเล่มแล้ว ✅', isSuccess: true);
+      }
+    } on TimeoutException {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'บันทึกในเครื่องแล้ว กำลังซิงค์กับเซิร์ฟเวอร์',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('บันทึกไม่สำเร็จ: $e')),
-        );
+        showAppSnackBar(context, 'บันทึกไม่สำเร็จ: $e', isError: true);
       }
     }
     if (mounted) setState(() => _saving = false);
@@ -1285,38 +1413,36 @@ class _BookInfoTabState extends State<_BookInfoTab> {
           ),
         ),
         const SizedBox(height: 16),
-        Card(
-          color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                for (final f in _reportFields)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: TextField(
-                      controller: _controllers[f.$1],
-                      minLines: f.$3 > 1 ? 2 : 1,
-                      maxLines: f.$3,
-                      keyboardType: f.$3 > 1
-                          ? TextInputType.multiline
-                          : TextInputType.text,
-                      decoration: InputDecoration(
-                        labelText: f.$2,
-                        alignLabelWithHint: true,
-                      ),
+        GlassTile(
+          padding: const EdgeInsets.all(16),
+          borderRadius: 20,
+          child: Column(
+            children: [
+              for (final f in _reportFields)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: TextField(
+                    controller: _controllers[f.$1],
+                    minLines: f.$3 > 1 ? 2 : 1,
+                    maxLines: f.$3,
+                    keyboardType: f.$3 > 1
+                        ? TextInputType.multiline
+                        : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: f.$2,
+                      alignLabelWithHint: true,
                     ),
                   ),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _saving ? null : _save,
-                    icon: const Icon(Icons.save),
-                    label: Text(_saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'),
-                  ),
                 ),
-              ],
-            ),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: const Icon(Icons.save),
+                  label: Text(_saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -1330,7 +1456,10 @@ class _BookInfoTabState extends State<_BookInfoTab> {
                     _exportBook(context, widget.projectId, asPdf: true);
                   }
                 },
-                icon: const Icon(Icons.picture_as_pdf, color: Color(0xFFEF4444)),
+                icon: const Icon(
+                  Icons.picture_as_pdf,
+                  color: Color(0xFFEF4444),
+                ),
                 label: const Text('ส่งออก PDF'),
               ),
             ),
@@ -1405,13 +1534,14 @@ void showBookSheet(BuildContext context, {required String projectId}) {
 
 /// เขียนเนื้อหาของหัวข้อหนึ่งในเล่มโครงงาน
 Future<void> showContentSheet(
-    BuildContext context,
-    DocumentSnapshot taskDoc,
-    ) async {
+  BuildContext context,
+  DocumentSnapshot taskDoc,
+) async {
   final data = taskDoc.data() as Map<String, dynamic>;
-  final controller = TextEditingController(
-    text: (data['content'] ?? '').toString(),
-  );
+  var content = (data['content'] ?? '').toString();
+  bool isSaving = false;
+  String? errorMessage;
+
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1419,65 +1549,126 @@ Future<void> showContentSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              data['title'] ?? 'เนื้อหา',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'สิ่งที่เขียนตรงนี้จะถูกใส่ในเล่มโครงงานเมื่อส่งออก',
-              style: TextStyle(color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              minLines: 8,
-              maxLines: 16,
-              keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(
-                hintText: 'พิมพ์เนื้อหาของหัวข้อนี้...',
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('ยกเลิก'),
-                  ),
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setSheetState) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                data['title'] ?? 'เนื้อหา',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      await taskDoc.reference.update({
-                        'content': controller.text.trim(),
-                      });
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
-                    },
-                    child: const Text('บันทึก'),
-                  ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'สิ่งที่เขียนตรงนี้จะถูกใส่ในเล่มโครงงานเมื่อส่งออก',
+                style: TextStyle(color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: content,
+                enabled: !isSaving,
+                minLines: 6,
+                maxLines: 14,
+                keyboardType: TextInputType.multiline,
+                onChanged: (value) => content = value,
+                decoration: const InputDecoration(
+                  hintText: 'พิมพ์เนื้อหาของหัวข้อนี้...',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorMessage!,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 13),
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () {
+                              FocusScope.of(sheetContext).unfocus();
+                              Navigator.pop(sheetContext);
+                            },
+                      child: const Text('ยกเลิก'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              FocusScope.of(sheetContext).unfocus();
+                              setSheetState(() {
+                                isSaving = true;
+                                errorMessage = null;
+                              });
+                              try {
+                                await taskDoc.reference
+                                    .update({'content': content.trim()})
+                                    .timeout(const Duration(seconds: 6));
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    'บันทึกเนื้อหาแล้ว',
+                                    isSuccess: true,
+                                  );
+                                }
+                              } on TimeoutException {
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    'บันทึกในเครื่องแล้ว กำลังซิงค์กับเซิร์ฟเวอร์',
+                                  );
+                                }
+                              } catch (e) {
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {
+                                    isSaving = false;
+                                    errorMessage = 'บันทึกไม่สำเร็จ: $e';
+                                  });
+                                }
+                              }
+                            },
+                      child: isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('บันทึก'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
   );
-  controller.dispose();
 }
 
 class _Section {
@@ -1523,10 +1714,9 @@ Future<_Book> _loadBook(String projectId) async {
   final snap = await ref.collection('tasks').get();
   int order(QueryDocumentSnapshot<Map<String, dynamic>> d) =>
       (d.data()['order'] as int?) ?? (1 << 30);
-  final template = snap.docs
-      .where((d) => d.data()['isTemplate'] == true)
-      .toList()
-    ..sort((a, b) => order(a).compareTo(order(b)));
+  final template =
+      snap.docs.where((d) => d.data()['isTemplate'] == true).toList()
+        ..sort((a, b) => order(a).compareTo(order(b)));
 
   final chapters = <_Chapter>[];
   for (final d in template) {
@@ -1535,7 +1725,10 @@ Future<_Book> _loadBook(String projectId) async {
     if (data['isChapter'] == true) {
       chapters.add(_Chapter(d.id, title));
     } else if (chapters.isNotEmpty) {
-      chapters.last.subs.add((title, (data['content'] ?? '').toString().trim()));
+      chapters.last.subs.add((
+        title,
+        (data['content'] ?? '').toString().trim(),
+      ));
     }
   }
   // งานที่ผู้ใช้เพิ่มใต้บท
@@ -1545,8 +1738,8 @@ Future<_Book> _loadBook(String projectId) async {
     final parent = chapters.where((c) => c.id == data['parentChapterId']);
     if (parent.isNotEmpty) {
       parent.first.subs.add((
-      (data['title'] ?? '').toString(),
-      (data['content'] ?? '').toString().trim(),
+        (data['title'] ?? '').toString(),
+        (data['content'] ?? '').toString().trim(),
       ));
     }
   }
@@ -1582,10 +1775,10 @@ Future<_Book> _loadBook(String projectId) async {
 }
 
 Future<void> _exportBook(
-    BuildContext context,
-    String projectId, {
-      required bool asPdf,
-    }) async {
+  BuildContext context,
+  String projectId, {
+  required bool asPdf,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(
     const SnackBar(
@@ -1630,17 +1823,18 @@ Future<Uint8List> _buildPdf(_Book book) async {
   final doc = pw.Document(
     theme: pw.ThemeData.withFont(base: regular, bold: bold),
   );
-  pw.Widget centered(String t, double size, {bool isBold = false}) => pw.Padding(
-    padding: const pw.EdgeInsets.only(bottom: 8),
-    child: pw.Text(
-      t,
-      textAlign: pw.TextAlign.center,
-      style: pw.TextStyle(
-        fontSize: size,
-        fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
-      ),
-    ),
-  );
+  pw.Widget centered(String t, double size, {bool isBold = false}) =>
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Text(
+          t,
+          textAlign: pw.TextAlign.center,
+          style: pw.TextStyle(
+            fontSize: size,
+            fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          ),
+        ),
+      );
 
   doc.addPage(
     pw.Page(
@@ -1652,7 +1846,11 @@ Future<Uint8List> _buildPdf(_Book book) async {
           children: [
             centered('โครงงาน', 26, isBold: true),
             pw.SizedBox(height: 12),
-            centered(book.title.isEmpty ? '(ชื่อโครงงาน)' : book.title, 30, isBold: true),
+            centered(
+              book.title.isEmpty ? '(ชื่อโครงงาน)' : book.title,
+              30,
+              isBold: true,
+            ),
             if (book.titleEn.isNotEmpty) centered(book.titleEn, 22),
             pw.SizedBox(height: 48),
             centered('จัดทำโดย', 20, isBold: true),
@@ -1676,7 +1874,10 @@ Future<Uint8List> _buildPdf(_Book book) async {
       margin: const pw.EdgeInsets.fromLTRB(64, 56, 56, 56),
       footer: (c) => pw.Align(
         alignment: pw.Alignment.center,
-        child: pw.Text('${c.pageNumber}', style: const pw.TextStyle(fontSize: 14)),
+        child: pw.Text(
+          '${c.pageNumber}',
+          style: const pw.TextStyle(fontSize: 14),
+        ),
       ),
       build: (_) => [
         for (final s in book.sections) ...[
@@ -1714,25 +1915,25 @@ Uint8List _buildDocx(_Book book) {
       .replaceAll('>', '&gt;');
 
   String para(
-      String text, {
-        bool bold = false,
-        int size = 32,
-        String align = 'left',
-        bool pageBreakBefore = false,
-        int after = 120,
-        String color = '000000',
-      }) {
+    String text, {
+    bool bold = false,
+    int size = 32,
+    String align = 'left',
+    bool pageBreakBefore = false,
+    int after = 120,
+    String color = '000000',
+  }) {
     final runs = text
         .split('\n')
         .map(
           (line) =>
-      '<w:r><w:rPr>'
-          '<w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:cs="TH Sarabun New"/>'
-          '${bold ? '<w:b/><w:bCs/>' : ''}'
-          '<w:color w:val="$color"/>'
-          '<w:sz w:val="$size"/><w:szCs w:val="$size"/>'
-          '</w:rPr><w:t xml:space="preserve">${esc(line)}</w:t></w:r>',
-    )
+              '<w:r><w:rPr>'
+              '<w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:cs="TH Sarabun New"/>'
+              '${bold ? '<w:b/><w:bCs/>' : ''}'
+              '<w:color w:val="$color"/>'
+              '<w:sz w:val="$size"/><w:szCs w:val="$size"/>'
+              '</w:rPr><w:t xml:space="preserve">${esc(line)}</w:t></w:r>',
+        )
         .join('<w:r><w:br/></w:r>');
     return '<w:p><w:pPr>${pageBreakBefore ? '<w:pageBreakBefore/>' : ''}'
         '<w:spacing w:after="$after"/><w:jc w:val="$align"/></w:pPr>$runs</w:p>';
@@ -1752,18 +1953,24 @@ Uint8List _buildDocx(_Book book) {
   if (book.titleEn.isNotEmpty) {
     body.write(para(book.titleEn, size: 40, align: 'center', after: 600));
   }
-  body.write(para('จัดทำโดย', bold: true, size: 40, align: 'center', after: 60));
+  body.write(
+    para('จัดทำโดย', bold: true, size: 40, align: 'center', after: 60),
+  );
   for (final a in book.authors) {
     body.write(para(a, size: 40, align: 'center', after: 60));
   }
   if ((book.info['advisor'] ?? '').isNotEmpty) {
-    body.write(para('ครูที่ปรึกษา: ${book.info['advisor']}', size: 40, align: 'center'));
+    body.write(
+      para('ครูที่ปรึกษา: ${book.info['advisor']}', size: 40, align: 'center'),
+    );
   }
   if ((book.info['school'] ?? '').isNotEmpty) {
     body.write(para(book.info['school']!, size: 40, align: 'center'));
   }
   if ((book.info['year'] ?? '').isNotEmpty) {
-    body.write(para('ปีการศึกษา ${book.info['year']}', size: 40, align: 'center'));
+    body.write(
+      para('ปีการศึกษา ${book.info['year']}', size: 40, align: 'center'),
+    );
   }
 
   for (final s in book.sections) {
@@ -1781,9 +1988,7 @@ Uint8List _buildDocx(_Book book) {
     } else {
       body.write(para(s.heading, bold: true, size: 36, after: 60));
       body.write(
-        s.body.isEmpty
-            ? para(_emptyBody, color: '888888')
-            : para(s.body),
+        s.body.isEmpty ? para(_emptyBody, color: '888888') : para(s.body),
       );
     }
   }
@@ -1815,88 +2020,4 @@ Uint8List _buildDocx(_Book book) {
     ..addFile(ArchiveFile.string('_rels/.rels', rels))
     ..addFile(ArchiveFile.string('word/document.xml', documentXml));
   return Uint8List.fromList(ZipEncoder().encode(archive));
-}
-
-/// พื้นหลังสีพาสเทลที่ลอยช้าๆ
-class _AnimatedBackground extends StatefulWidget {
-  const _AnimatedBackground({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_AnimatedBackground> createState() => _AnimatedBackgroundState();
-}
-
-class _AnimatedBackgroundState extends State<_AnimatedBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 8),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // หยุดเคลื่อนไหวถ้าผู้ใช้ปิดอนิเมชันในเครื่อง
-    if (MediaQuery.of(context).disableAnimations) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _blob(Color color, double size, Alignment from, Alignment to) {
-    return AlignTransition(
-      alignment: AlignmentTween(begin: from, end: to).animate(
-        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-      ),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color, color.withValues(alpha: 0)],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-            ),
-          ),
-        ),
-        RepaintBoundary(
-          child: Stack(
-            children: [
-              _blob(const Color(0x9993C5FD), 360,
-                  const Alignment(-1.8, -0.9), const Alignment(0.6, -0.4)),
-              _blob(const Color(0x99BAE6FD), 320,
-                  const Alignment(1.8, -0.1), const Alignment(-0.8, 0.4)),
-              _blob(const Color(0x997DD3FC), 340,
-                  const Alignment(-1.4, 1.2), const Alignment(1.2, 0.6)),
-            ],
-          ),
-        ),
-        widget.child,
-      ],
-    );
-  }
 }
