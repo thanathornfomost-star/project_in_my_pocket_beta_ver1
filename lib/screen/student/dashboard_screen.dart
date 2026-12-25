@@ -445,7 +445,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _showInviteFriendDialog(activeProject['inviteCode']);
                   },
                 ),
-                _buildQuickActionCard("✨", "เร็วๆ นี้", isEnabled: false),
+                _buildQuickActionCard(
+                  "📘",
+                  "เล่มโครงงาน",
+                  onTap: () =>
+                      showBookSheet(context, projectId: activeProject['id']),
+                ),
               ],
             ),
           ),
@@ -897,6 +902,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             backgroundColor: Colors.green,
                                           ),
                                         );
+                                        // เปิดฟอร์มกรอกข้อมูลเล่มโครงงานต่อทันที
+                                        if (mounted) {
+                                          showReportFormSheet(
+                                            this.context,
+                                            projectId: newProjectRef.id,
+                                            isNew: true,
+                                          );
+                                        }
                                       }
                                     } catch (e) {
                                       debugPrint(
@@ -1641,7 +1654,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final color = switch (icon) {
       "📋" => const Color(0xFFDBEAFE),
       "💬" => const Color(0xFFD1FAE5),
-      "✨" => const Color(0xFFF1F5F9),
+      "📘" => const Color(0xFFBAE6FD),
       _ => const Color(0xFFFEF3C7),
     };
     var pressed = false;

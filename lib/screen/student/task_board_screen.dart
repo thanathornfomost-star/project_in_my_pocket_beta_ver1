@@ -1,3 +1,11 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:archive/archive.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,7 +49,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _fetchTeamMembers();
   }
 
@@ -90,9 +98,18 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         foregroundColor: const Color(0xFF1E293B),
         elevation: 0,
         automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            tooltip: 'เล่มโครงงาน',
+            icon: const Icon(Icons.menu_book_rounded),
+            onPressed: () =>
+                showBookSheet(context, projectId: widget.projectId),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
+            Tab(text: 'ข้อมูลเล่ม'),
             Tab(text: 'เอกสาร'),
             Tab(text: 'สิ่งที่ต้องทำ'),
           ],
@@ -104,79 +121,80 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       ),
       body: _AnimatedBackground(
         child: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('Events')
-            .doc(widget.projectId)
-            .collection('tasks')
-            .orderBy('createdAt')
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
-          }
-
-          final allTasks = snapshot.data?.docs ?? [];
-
-          // --- Client-Side Sorting ---
-          // Sort by the 'order' field first to respect the template order.
-          // Custom tasks without an 'order' field are placed at the end.
-          allTasks.sort((a, b) {
-            final aData = a.data() as Map<String, dynamic>;
-            final bData = b.data() as Map<String, dynamic>;
-            final aOrder = aData['order'] as int?;
-            final bOrder = bData['order'] as int?;
-
-            // If both have an order, compare them.
-            if (aOrder != null && bOrder != null) {
-              return aOrder.compareTo(bOrder);
+          stream: FirebaseFirestore.instance
+              .collection('Events')
+              .doc(widget.projectId)
+              .collection('tasks')
+              .orderBy('createdAt')
+              .snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
             }
-            // If only 'a' has an order, it comes first.
-            if (aOrder != null) {
-              return -1;
+            if (snapshot.hasError) {
+              return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
             }
-            // If only 'b' has an order, it comes first.
-            if (bOrder != null) {
-              return 1;
+
+            final allTasks = snapshot.data?.docs ?? [];
+
+            // --- Client-Side Sorting ---
+            // Sort by the 'order' field first to respect the template order.
+            // Custom tasks without an 'order' field are placed at the end.
+            allTasks.sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aOrder = aData['order'] as int?;
+              final bOrder = bData['order'] as int?;
+
+              // If both have an order, compare them.
+              if (aOrder != null && bOrder != null) {
+                return aOrder.compareTo(bOrder);
+              }
+              // If only 'a' has an order, it comes first.
+              if (aOrder != null) {
+                return -1;
+              }
+              // If only 'b' has an order, it comes first.
+              if (bOrder != null) {
+                return 1;
+              }
+              // If neither has an order (two custom tasks), maintain their original relative order (or treat as equal).
+              return 0;
+            });
+
+            final templateChapterIds = {
+              for (final doc in allTasks)
+                if ((doc.data() as Map)['isTemplate'] == true &&
+                    (doc.data() as Map)['isChapter'] == true)
+                  doc.id,
+            };
+            bool isDocument(QueryDocumentSnapshot doc) {
+              final data = doc.data() as Map;
+              return data['isTemplate'] == true ||
+                  templateChapterIds.contains(data['parentChapterId']);
             }
-            // If neither has an order (two custom tasks), maintain their original relative order (or treat as equal).
-            return 0;
-          });
 
-          final templateChapterIds = {
-            for (final doc in allTasks)
-              if ((doc.data() as Map)['isTemplate'] == true &&
-                  (doc.data() as Map)['isChapter'] == true)
-                doc.id,
-          };
-          bool isDocument(QueryDocumentSnapshot doc) {
-            final data = doc.data() as Map;
-            return data['isTemplate'] == true ||
-                templateChapterIds.contains(data['parentChapterId']);
-          }
+            final templateTasks = allTasks.where(isDocument).toList();
+            final userTasks = allTasks.where((d) => !isDocument(d)).toList();
 
-          final templateTasks = allTasks.where(isDocument).toList();
-          final userTasks = allTasks.where((d) => !isDocument(d)).toList();
-
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _DocumentTasksView(
-                templateTasks: templateTasks,
-                projectId: widget.projectId,
-                teamMembers: _teamMembers,
-              ),
-              _UserTasksView(
-                userTasks: userTasks,
-                projectId: widget.projectId,
-                teamMembers: _teamMembers,
-              ),
-            ],
-          );
-        },
-      ),
+            return TabBarView(
+              controller: _tabController,
+              children: [
+                _BookInfoTab(projectId: widget.projectId),
+                _DocumentTasksView(
+                  templateTasks: templateTasks,
+                  projectId: widget.projectId,
+                  teamMembers: _teamMembers,
+                ),
+                _UserTasksView(
+                  userTasks: userTasks,
+                  projectId: widget.projectId,
+                  teamMembers: _teamMembers,
+                ),
+              ],
+            );
+          },
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddTaskDialog(
@@ -207,8 +225,8 @@ class _DocumentTasksView extends StatelessWidget {
   });
 
   Map<DocumentSnapshot, List<DocumentSnapshot>> _groupTasks(
-    List<DocumentSnapshot> tasks,
-  ) {
+      List<DocumentSnapshot> tasks,
+      ) {
     final Map<DocumentSnapshot, List<DocumentSnapshot>> chapters = {};
     DocumentSnapshot? currentChapter;
 
@@ -601,14 +619,16 @@ class _TaskTile extends StatelessWidget {
     final bool isDone = data['isDone'] ?? false;
     final due = (data['dueDate'] as Timestamp?)?.toDate();
     final assigned = data['assignedTo'] as Map<String, dynamic>?;
+    final hasContent = (data['content'] ?? '').toString().trim().isNotEmpty;
+    final isDocument = data['isTemplate'] == true;
     final overdue = due != null &&
         !isDone &&
         due.isBefore(DateUtils.dateOnly(DateTime.now()));
     final color = isDone
         ? const Color(0xFF10B981)
         : overdue
-            ? const Color(0xFFEF4444)
-            : const Color(0xFF3B82F6);
+        ? const Color(0xFFEF4444)
+        : const Color(0xFF3B82F6);
 
     Future<void> toggle() async {
       await taskDoc.reference.update({'isDone': !isDone});
@@ -639,57 +659,72 @@ class _TaskTile extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: color, width: 6)),
           ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          onTap: toggle,
-          contentPadding: const EdgeInsets.only(left: 12, right: 4),
-          leading: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            transitionBuilder: (child, animation) =>
-                ScaleTransition(scale: animation, child: child),
-            child: Icon(
-              isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-              key: ValueKey(isDone),
-              color: color,
-              size: 28,
-            ),
-          ),
-          title: Text(
-            data['title'] ?? 'ไม่มีชื่องาน',
-            style: TextStyle(
-              fontSize: 14,
-              color: isDone ? Colors.grey : const Color(0xFF1E293B),
-              decoration: isDone ? TextDecoration.lineThrough : null,
-            ),
-          ),
-          subtitle: due == null && assigned == null
-              ? null
-              : Text(
-                  [
-                    if (due != null)
-                      '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
-                    if (assigned != null)
-                      '${assigned['emoji'] ?? '🧑‍💻'} ${assigned['name'] ?? ''}',
-                  ].join('  •  '),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: overdue ? color : const Color(0xFF64748B),
-                  ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              onTap: toggle,
+              contentPadding: const EdgeInsets.only(left: 12, right: 4),
+              leading: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  isDone ? Icons.check_circle : Icons.radio_button_unchecked,
+                  key: ValueKey(isDone),
+                  color: color,
+                  size: 28,
                 ),
-          trailing: IconButton(
-            tooltip: 'แก้ไขงาน',
-            icon: const Icon(Icons.edit_outlined, size: 20),
-            onPressed: () => _showEditTaskDialog(
-              context,
-              taskDoc: taskDoc,
-              projectId: projectId,
-              teamMembers: teamMembers,
+              ),
+              title: Text(
+                data['title'] ?? 'ไม่มีชื่องาน',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isDone ? Colors.grey : const Color(0xFF1E293B),
+                  decoration: isDone ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              subtitle: due == null && assigned == null && !hasContent
+                  ? null
+                  : Text(
+                [
+                  if (due != null)
+                    '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
+                  if (assigned != null)
+                    '${assigned['emoji'] ?? '🧑‍💻'} ${assigned['name'] ?? ''}',
+                  if (hasContent) '✍️ เขียนเนื้อหาแล้ว',
+                ].join('  •  '),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: overdue ? color : const Color(0xFF64748B),
+                ),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isDocument)
+                    IconButton(
+                      tooltip: 'เขียนเนื้อหาของหัวข้อนี้',
+                      icon: Icon(
+                        hasContent ? Icons.article : Icons.edit_note,
+                        color: const Color(0xFF2563EB),
+                      ),
+                      onPressed: () => showContentSheet(context, taskDoc),
+                    ),
+                  IconButton(
+                    tooltip: 'แก้ไขงาน',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: () => _showEditTaskDialog(
+                      context,
+                      taskDoc: taskDoc,
+                      projectId: projectId,
+                      teamMembers: teamMembers,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      ),
       ),
     );
   }
@@ -698,11 +733,11 @@ class _TaskTile extends StatelessWidget {
 // --- Dialog Functions ---
 
 void _showAddTaskDialog(
-  BuildContext context, {
-  required String projectId,
-  required List<Member> teamMembers,
-  String? parentChapterId,
-}) {
+    BuildContext context, {
+      required String projectId,
+      required List<Member> teamMembers,
+      String? parentChapterId,
+    }) {
   _showTaskFormDialog(
     context,
     projectId: projectId,
@@ -712,11 +747,11 @@ void _showAddTaskDialog(
 }
 
 void _showEditTaskDialog(
-  BuildContext context, {
-  required DocumentSnapshot taskDoc,
-  required String projectId,
-  required List<Member> teamMembers,
-}) {
+    BuildContext context, {
+      required DocumentSnapshot taskDoc,
+      required String projectId,
+      required List<Member> teamMembers,
+    }) {
   final taskData = taskDoc.data() as Map<String, dynamic>;
   final String? parentChapterId = taskData['parentChapterId'] as String?;
 
@@ -730,12 +765,12 @@ void _showEditTaskDialog(
 }
 
 void _showTaskFormDialog(
-  BuildContext context, {
-  DocumentSnapshot? taskDoc,
-  required String projectId,
-  required List<Member> teamMembers,
-  String? parentChapterId,
-}) {
+    BuildContext context, {
+      DocumentSnapshot? taskDoc,
+      required String projectId,
+      required List<Member> teamMembers,
+      String? parentChapterId,
+    }) {
   final bool isEditing = taskDoc != null;
   final taskData = isEditing ? taskDoc.data() as Map<String, dynamic> : null;
 
@@ -746,7 +781,7 @@ void _showTaskFormDialog(
   if (taskData?['assignedTo'] != null && teamMembers.isNotEmpty) {
     try {
       selectedMember = teamMembers.firstWhere(
-        (m) => m.id == taskData!['assignedTo']['uid'],
+            (m) => m.id == taskData!['assignedTo']['uid'],
       );
     } catch (e) {
       // If member not found in the current list, leave selectedMember as null.
@@ -875,19 +910,19 @@ void _showTaskFormDialog(
                     items: teamMembers
                         .map(
                           (m) => DropdownMenuItem<Member>(
-                            value: m,
-                            child: Row(
-                              children: [
-                                Text(
-                                  m.emoji,
-                                  style: const TextStyle(fontSize: 18),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(m.name),
-                              ],
+                        value: m,
+                        child: Row(
+                          children: [
+                            Text(
+                              m.emoji,
+                              style: const TextStyle(fontSize: 18),
                             ),
-                          ),
-                        )
+                            const SizedBox(width: 8),
+                            Text(m.name),
+                          ],
+                        ),
+                      ),
+                    )
                         .toList(),
                     onChanged: (m) => setModalState(() => selectedMember = m),
                   ),
@@ -920,7 +955,7 @@ void _showTaskFormDialog(
                                 'isTemplate': taskData?['isTemplate'] ?? false,
                                 'isChapter': taskData?['isChapter'] ?? false,
                                 'parentChapterId':
-                                      ?parentChapterId, // Add parentChapterId
+                                ?parentChapterId, // Add parentChapterId
                               };
 
                               try {
@@ -984,9 +1019,9 @@ void _showTaskFormDialog(
 
 // --- Utility function to check and toggle parent chapter status ---
 Future<void> _checkAndToggleParentChapter(
-  String projectId,
-  String parentChapterId,
-) async {
+    String projectId,
+    String parentChapterId,
+    ) async {
   try {
     final subTasksSnapshot = await FirebaseFirestore.instance
         .collection('Events')
@@ -1022,6 +1057,764 @@ Future<void> _checkAndToggleParentChapter(
   } catch (e) {
     debugPrint("Error checking and toggling parent chapter: $e");
   }
+}
+
+// =========================================================================
+// เล่มโครงงาน: ฟอร์มข้อมูล + ส่งออก PDF / Word
+// =========================================================================
+
+const _reportFields = <(String, String, int)>[
+  ('title', 'ชื่อโครงงาน', 1),
+  ('authors', 'ผู้จัดทำ (พิมพ์ชื่อบรรทัดละคน)', 4),
+  ('advisor', 'ครูที่ปรึกษา', 1),
+  ('school', 'โรงเรียน / สถาบัน', 1),
+  ('year', 'ปีการศึกษา', 1),
+  ('background', 'ที่มาและความสำคัญ', 5),
+  ('objectives', 'วัตถุประสงค์', 4),
+  ('scope', 'ขอบเขตของโครงงาน', 4),
+  ('benefits', 'ประโยชน์ที่คาดว่าจะได้รับ', 4),
+];
+
+/// ฟอร์มกรอกข้อมูลเล่มโครงงาน (เปิดอัตโนมัติหลังสร้างโครงงานใหม่)
+Future<void> showReportFormSheet(
+    BuildContext context, {
+      required String projectId,
+      bool isNew = false,
+    }) async {
+  final ref = FirebaseFirestore.instance.collection('Events').doc(projectId);
+  final project = (await ref.get()).data() ?? {};
+  if (!context.mounted) return;
+
+  final saved = Map<String, dynamic>.from(project['report'] ?? {});
+  final memberNames = ((project['members'] as List?) ?? [])
+      .map((m) => (m as Map)['name'])
+      .whereType<String>();
+  saved.putIfAbsent('title', () => project['name_th'] ?? '');
+  saved.putIfAbsent('authors', () => memberNames.join('\n'));
+
+  final controllers = {
+    for (final f in _reportFields)
+      f.$1: TextEditingController(text: saved[f.$1]?.toString() ?? ''),
+  };
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isNew ? 'โครงงานสร้างเสร็จแล้ว 🎉' : 'ข้อมูลเล่มโครงงาน',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'ข้อมูลนี้จะถูกใส่ในหน้าปกและบทที่ 1 ของเล่มโครงงาน '
+                  'ข้ามไปก่อนแล้วกรอกทีหลังได้',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 16),
+            for (final f in _reportFields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: TextField(
+                  controller: controllers[f.$1],
+                  minLines: f.$3 > 1 ? 2 : 1,
+                  maxLines: f.$3,
+                  keyboardType: f.$3 > 1
+                      ? TextInputType.multiline
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: f.$2,
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: Text(isNew ? 'ข้ามไปก่อน' : 'ยกเลิก'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      await ref.set({
+                        'report': {
+                          for (final f in _reportFields)
+                            f.$1: controllers[f.$1]!.text.trim(),
+                        },
+                      }, SetOptions(merge: true));
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    },
+                    child: const Text('บันทึก'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  for (final c in controllers.values) {
+    c.dispose();
+  }
+}
+
+/// แท็บ "ข้อมูลเล่ม": ช่องกรอกข้อมูลหน้าปกและบทที่ 1 + ปุ่มส่งออก
+class _BookInfoTab extends StatefulWidget {
+  final String projectId;
+  const _BookInfoTab({required this.projectId});
+
+  @override
+  State<_BookInfoTab> createState() => _BookInfoTabState();
+}
+
+class _BookInfoTabState extends State<_BookInfoTab> {
+  final Map<String, TextEditingController> _controllers = {
+    for (final f in _reportFields) f.$1: TextEditingController(),
+  };
+  bool _loading = true;
+  bool _saving = false;
+
+  DocumentReference<Map<String, dynamic>> get _ref => FirebaseFirestore
+      .instance
+      .collection('Events')
+      .doc(widget.projectId);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final project = (await _ref.get()).data() ?? {};
+      final saved = Map<String, dynamic>.from(project['report'] ?? {});
+      final names = ((project['members'] as List?) ?? [])
+          .map((m) => (m as Map)['name'])
+          .whereType<String>();
+      saved.putIfAbsent('title', () => project['name_th'] ?? '');
+      saved.putIfAbsent('authors', () => names.join('\n'));
+      for (final f in _reportFields) {
+        _controllers[f.$1]!.text = saved[f.$1]?.toString() ?? '';
+      }
+    } catch (e) {
+      debugPrint('load report error: $e');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await _ref.set({
+        'report': {
+          for (final f in _reportFields) f.$1: _controllers[f.$1]!.text.trim(),
+        },
+      }, SetOptions(merge: true));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('บันทึกข้อมูลเล่มแล้ว ✅')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('บันทึกไม่สำเร็จ: $e')),
+        );
+      }
+    }
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2563EB), Color(0xFF38BDF8)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '📘 ข้อมูลเล่มโครงงาน',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'กรอกข้อมูลที่นี่ แล้วระบบจะนำไปใส่หน้าปกและบทที่ 1 ของเล่ม',
+                style: TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                for (final f in _reportFields)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: TextField(
+                      controller: _controllers[f.$1],
+                      minLines: f.$3 > 1 ? 2 : 1,
+                      maxLines: f.$3,
+                      keyboardType: f.$3 > 1
+                          ? TextInputType.multiline
+                          : TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: f.$2,
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.save),
+                    label: Text(_saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await _save();
+                  if (context.mounted) {
+                    _exportBook(context, widget.projectId, asPdf: true);
+                  }
+                },
+                icon: const Icon(Icons.picture_as_pdf, color: Color(0xFFEF4444)),
+                label: const Text('ส่งออก PDF'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await _save();
+                  if (context.mounted) {
+                    _exportBook(context, widget.projectId, asPdf: false);
+                  }
+                },
+                icon: const Icon(Icons.description, color: Color(0xFF2563EB)),
+                label: const Text('ส่งออก Word'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// เมนูเล่มโครงงาน: แก้ข้อมูล / ส่งออก PDF / ส่งออก Word
+void showBookSheet(BuildContext context, {required String projectId}) {
+  showModalBottomSheet<void>(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'เล่มโครงงาน',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_note, color: Color(0xFF2563EB)),
+            title: const Text('กรอก / แก้ไขข้อมูลเล่ม'),
+            onTap: () {
+              Navigator.pop(sheetContext);
+              showReportFormSheet(context, projectId: projectId);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf, color: Color(0xFFEF4444)),
+            title: const Text('ส่งออกเป็น PDF'),
+            onTap: () {
+              Navigator.pop(sheetContext);
+              _exportBook(context, projectId, asPdf: true);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.description, color: Color(0xFF2563EB)),
+            title: const Text('ส่งออกเป็น Word (.docx)'),
+            onTap: () {
+              Navigator.pop(sheetContext);
+              _exportBook(context, projectId, asPdf: false);
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+}
+
+/// เขียนเนื้อหาของหัวข้อหนึ่งในเล่มโครงงาน
+Future<void> showContentSheet(
+    BuildContext context,
+    DocumentSnapshot taskDoc,
+    ) async {
+  final data = taskDoc.data() as Map<String, dynamic>;
+  final controller = TextEditingController(
+    text: (data['content'] ?? '').toString(),
+  );
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              data['title'] ?? 'เนื้อหา',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'สิ่งที่เขียนตรงนี้จะถูกใส่ในเล่มโครงงานเมื่อส่งออก',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              minLines: 8,
+              maxLines: 16,
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                hintText: 'พิมพ์เนื้อหาของหัวข้อนี้...',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('ยกเลิก'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      await taskDoc.reference.update({
+                        'content': controller.text.trim(),
+                      });
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    },
+                    child: const Text('บันทึก'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  controller.dispose();
+}
+
+class _Section {
+  final String heading;
+  final String body;
+  final bool isChapter;
+  const _Section(this.heading, this.body, {this.isChapter = false});
+}
+
+class _Chapter {
+  final String id;
+  final String title;
+  final List<(String, String)> subs = []; // (หัวข้อ, เนื้อหาที่เขียน)
+  _Chapter(this.id, this.title);
+}
+
+class _Book {
+  final Map<String, String> info;
+  final String titleEn;
+  final List<_Section> sections;
+  const _Book(this.info, this.titleEn, this.sections);
+
+  String get title => info['title'] ?? '';
+  List<String> get authors => (info['authors'] ?? '')
+      .split('\n')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+}
+
+/// รวมข้อมูลฟอร์ม + หัวข้อบทจากบอร์ดงาน เป็นโครงเล่มโครงงาน
+Future<_Book> _loadBook(String projectId) async {
+  final ref = FirebaseFirestore.instance.collection('Events').doc(projectId);
+  final project = (await ref.get()).data() ?? {};
+  final report = {
+    for (final e in Map<String, dynamic>.from(project['report'] ?? {}).entries)
+      e.key: e.value.toString().trim(),
+  };
+  report['title'] = (report['title'] ?? '').isNotEmpty
+      ? report['title']!
+      : (project['name_th'] ?? '').toString();
+
+  final snap = await ref.collection('tasks').get();
+  int order(QueryDocumentSnapshot<Map<String, dynamic>> d) =>
+      (d.data()['order'] as int?) ?? (1 << 30);
+  final template = snap.docs
+      .where((d) => d.data()['isTemplate'] == true)
+      .toList()
+    ..sort((a, b) => order(a).compareTo(order(b)));
+
+  final chapters = <_Chapter>[];
+  for (final d in template) {
+    final data = d.data();
+    final title = (data['title'] ?? '').toString();
+    if (data['isChapter'] == true) {
+      chapters.add(_Chapter(d.id, title));
+    } else if (chapters.isNotEmpty) {
+      chapters.last.subs.add((title, (data['content'] ?? '').toString().trim()));
+    }
+  }
+  // งานที่ผู้ใช้เพิ่มใต้บท
+  for (final d in snap.docs) {
+    final data = d.data();
+    if (data['isTemplate'] == true) continue;
+    final parent = chapters.where((c) => c.id == data['parentChapterId']);
+    if (parent.isNotEmpty) {
+      parent.first.subs.add((
+      (data['title'] ?? '').toString(),
+      (data['content'] ?? '').toString().trim(),
+      ));
+    }
+  }
+  if (chapters.isEmpty) chapters.add(_Chapter('', 'บทที่ 1: บทนำ'));
+
+  final sections = <_Section>[];
+  for (final (i, ch) in chapters.indexed) {
+    sections.add(_Section(ch.title, '', isChapter: true));
+    if (i == 0) {
+      // บทที่ 1 ใช้ข้อมูลจากฟอร์ม ถ้าว่างให้ใช้ที่เขียนไว้ในหัวข้อนั้นแทน
+      String pick(String key, String keyword) {
+        final fromForm = report[key] ?? '';
+        if (fromForm.isNotEmpty) return fromForm;
+        return ch.subs
+            .where((x) => x.$1.contains(keyword))
+            .map((x) => x.$2)
+            .firstWhere((c) => c.isNotEmpty, orElse: () => '');
+      }
+
+      sections.addAll([
+        _Section('ที่มาและความสำคัญของโครงงาน', pick('background', 'ที่มา')),
+        _Section('วัตถุประสงค์ของโครงงาน', pick('objectives', 'วัตถุประสงค์')),
+        _Section('ขอบเขตของโครงงาน', pick('scope', 'ขอบเขต')),
+        _Section('ประโยชน์ที่คาดว่าจะได้รับ', pick('benefits', 'ประโยชน์')),
+      ]);
+    } else {
+      for (final sub in ch.subs) {
+        sections.add(_Section(sub.$1, sub.$2));
+      }
+    }
+  }
+  return _Book(report, (project['name_en'] ?? '').toString(), sections);
+}
+
+Future<void> _exportBook(
+    BuildContext context,
+    String projectId, {
+      required bool asPdf,
+    }) async {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(
+    const SnackBar(
+      content: Text('กำลังสร้างเล่มโครงงาน...'),
+      duration: Duration(seconds: 30),
+    ),
+  );
+  try {
+    final book = await _loadBook(projectId);
+    final bytes = asPdf ? await _buildPdf(book) : _buildDocx(book);
+    final name = book.title.isEmpty ? 'เล่มโครงงาน' : book.title;
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+    final file = File(
+      '${(await getTemporaryDirectory()).path}/$safe.${asPdf ? 'pdf' : 'docx'}',
+    );
+    await file.writeAsBytes(bytes);
+    messenger.hideCurrentSnackBar();
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile(
+            file.path,
+            mimeType: asPdf
+                ? 'application/pdf'
+                : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          ),
+        ],
+      ),
+    );
+  } catch (e) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text('สร้างเล่มไม่สำเร็จ: $e')));
+  }
+}
+
+const _emptyBody = '(รอเพิ่มเนื้อหา)';
+
+// --- PDF (ต้องต่ออินเทอร์เน็ตครั้งแรกเพื่อโหลดฟอนต์ Sarabun) ---
+Future<Uint8List> _buildPdf(_Book book) async {
+  final regular = await PdfGoogleFonts.sarabunRegular();
+  final bold = await PdfGoogleFonts.sarabunBold();
+  final doc = pw.Document(
+    theme: pw.ThemeData.withFont(base: regular, bold: bold),
+  );
+  pw.Widget centered(String t, double size, {bool isBold = false}) => pw.Padding(
+    padding: const pw.EdgeInsets.only(bottom: 8),
+    child: pw.Text(
+      t,
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(
+        fontSize: size,
+        fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
+
+  doc.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(64),
+      build: (_) => pw.Center(
+        child: pw.Column(
+          mainAxisAlignment: pw.MainAxisAlignment.center,
+          children: [
+            centered('โครงงาน', 26, isBold: true),
+            pw.SizedBox(height: 12),
+            centered(book.title.isEmpty ? '(ชื่อโครงงาน)' : book.title, 30, isBold: true),
+            if (book.titleEn.isNotEmpty) centered(book.titleEn, 22),
+            pw.SizedBox(height: 48),
+            centered('จัดทำโดย', 20, isBold: true),
+            for (final a in book.authors) centered(a, 20),
+            pw.SizedBox(height: 24),
+            if ((book.info['advisor'] ?? '').isNotEmpty)
+              centered('ครูที่ปรึกษา: ${book.info['advisor']}', 20),
+            if ((book.info['school'] ?? '').isNotEmpty)
+              centered(book.info['school']!, 20),
+            if ((book.info['year'] ?? '').isNotEmpty)
+              centered('ปีการศึกษา ${book.info['year']}', 20),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.fromLTRB(64, 56, 56, 56),
+      footer: (c) => pw.Align(
+        alignment: pw.Alignment.center,
+        child: pw.Text('${c.pageNumber}', style: const pw.TextStyle(fontSize: 14)),
+      ),
+      build: (_) => [
+        for (final s in book.sections) ...[
+          pw.Padding(
+            padding: pw.EdgeInsets.only(top: s.isChapter ? 20 : 8, bottom: 4),
+            child: pw.Text(
+              s.heading,
+              style: pw.TextStyle(
+                fontSize: s.isChapter ? 24 : 18,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+          ),
+          if (!s.isChapter)
+            pw.Paragraph(
+              text: s.body.isEmpty ? _emptyBody : s.body,
+              style: pw.TextStyle(
+                fontSize: 16,
+                color: s.body.isEmpty ? PdfColors.grey600 : PdfColors.black,
+              ),
+              margin: const pw.EdgeInsets.only(bottom: 8),
+            ),
+        ],
+      ],
+    ),
+  );
+  return doc.save();
+}
+
+// --- Word (.docx) สร้างเองแบบไฟล์ zip ไม่ต้องใช้แพ็กเกจเฉพาะ ---
+Uint8List _buildDocx(_Book book) {
+  String esc(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+
+  String para(
+      String text, {
+        bool bold = false,
+        int size = 32,
+        String align = 'left',
+        bool pageBreakBefore = false,
+        int after = 120,
+        String color = '000000',
+      }) {
+    final runs = text
+        .split('\n')
+        .map(
+          (line) =>
+      '<w:r><w:rPr>'
+          '<w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:cs="TH Sarabun New"/>'
+          '${bold ? '<w:b/><w:bCs/>' : ''}'
+          '<w:color w:val="$color"/>'
+          '<w:sz w:val="$size"/><w:szCs w:val="$size"/>'
+          '</w:rPr><w:t xml:space="preserve">${esc(line)}</w:t></w:r>',
+    )
+        .join('<w:r><w:br/></w:r>');
+    return '<w:p><w:pPr>${pageBreakBefore ? '<w:pageBreakBefore/>' : ''}'
+        '<w:spacing w:after="$after"/><w:jc w:val="$align"/></w:pPr>$runs</w:p>';
+  }
+
+  final body = StringBuffer()
+    ..write(para('โครงงาน', bold: true, size: 52, align: 'center', after: 240))
+    ..write(
+      para(
+        book.title.isEmpty ? '(ชื่อโครงงาน)' : book.title,
+        bold: true,
+        size: 60,
+        align: 'center',
+        after: 120,
+      ),
+    );
+  if (book.titleEn.isNotEmpty) {
+    body.write(para(book.titleEn, size: 40, align: 'center', after: 600));
+  }
+  body.write(para('จัดทำโดย', bold: true, size: 40, align: 'center', after: 60));
+  for (final a in book.authors) {
+    body.write(para(a, size: 40, align: 'center', after: 60));
+  }
+  if ((book.info['advisor'] ?? '').isNotEmpty) {
+    body.write(para('ครูที่ปรึกษา: ${book.info['advisor']}', size: 40, align: 'center'));
+  }
+  if ((book.info['school'] ?? '').isNotEmpty) {
+    body.write(para(book.info['school']!, size: 40, align: 'center'));
+  }
+  if ((book.info['year'] ?? '').isNotEmpty) {
+    body.write(para('ปีการศึกษา ${book.info['year']}', size: 40, align: 'center'));
+  }
+
+  for (final s in book.sections) {
+    if (s.isChapter) {
+      body.write(
+        para(
+          s.heading,
+          bold: true,
+          size: 44,
+          align: 'center',
+          pageBreakBefore: true,
+          after: 240,
+        ),
+      );
+    } else {
+      body.write(para(s.heading, bold: true, size: 36, after: 60));
+      body.write(
+        s.body.isEmpty
+            ? para(_emptyBody, color: '888888')
+            : para(s.body),
+      );
+    }
+  }
+
+  final documentXml =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+      '<w:body>$body'
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
+      'w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'
+      '</w:body></w:document>';
+
+  const contentTypes =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      '<Default Extension="xml" ContentType="application/xml"/>'
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      '</Types>';
+  const rels =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+      '</Relationships>';
+
+  final archive = Archive()
+    ..addFile(ArchiveFile.string('[Content_Types].xml', contentTypes))
+    ..addFile(ArchiveFile.string('_rels/.rels', rels))
+    ..addFile(ArchiveFile.string('word/document.xml', documentXml));
+  return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
 /// พื้นหลังสีพาสเทลที่ลอยช้าๆ
