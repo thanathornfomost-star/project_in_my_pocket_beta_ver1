@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
@@ -11,14 +14,36 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const int _maxImageBytes = 500 * 1024;
+  static const List<String> _emojis = [
+    // คน & บทบาท
+    '🧑‍💻', '👩‍💻', '👨‍💻', '🧑‍🔬', '👩‍🔬', '👨‍🔬',
+    '🧑‍🎓', '👩‍🎓', '👨‍🎓', '🧑‍🏫', '👩‍🏫', '👨‍🏫',
+    '🧑‍🎨', '👨‍🚀', '🧑‍⚕️', '🧑‍🍳', '🕵️', '🦸',
+    // การเรียน & ไอเดีย
+    '💡', '🚀', '🧠', '🔬', '🔭', '🧪',
+    '📚', '✍️', '🎨', '💻', '⚙️', '📊',
+    '🎯', '🏆', '⭐', '🌟', '🔥', '💎',
+    // สัตว์ & คาแรกเตอร์น่ารัก
+    '🐱', '🐶', '🐰', '🦊', '🐼', '🐨',
+    '🐸', '🐧', '🦄', '🦉', '🐝', '🐬',
+    // อารมณ์ & สัญลักษณ์
+    '😎', '🥳', '🤓', '😇', '🤩', '😄',
+    '🌈', '☀️', '🌙', '🍀', '🌸', '🎧',
+  ];
+
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
+  final _imagePicker = ImagePicker();
   User? _user;
   bool _isEditing = false;
   bool _isLoading = false;
+  bool _removePhoto = false;
 
   late final TextEditingController _nameController;
   String _selectedEmoji = '🧑‍💻';
+  String? _selectedPhotoBase64;
+  Uint8List? _selectedPhotoBytes;
 
   @override
   void initState() {
@@ -33,6 +58,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
+  Uint8List? _decodeBase64Image(dynamic raw) {
+    if (raw is! String || raw.isEmpty) return null;
+    try {
+      return base64Decode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _pickProfileImage() async {
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 400,
+        maxHeight: 400,
+        imageQuality: 70,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > _maxImageBytes) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            'ไฟล์รูปใหญ่เกินไป กรุณาเลือกรูปที่เล็กลง (ไม่เกิน 500 KB)',
+            isError: true,
+          );
+        }
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _isEditing = true;
+          _removePhoto = false;
+          _selectedPhotoBytes = bytes;
+          _selectedPhotoBase64 = base64Encode(bytes);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'ไม่สามารถเลือกรูปภาพได้: $e',
+          isError: true,
+        );
+      }
+    }
+  }
+
+  void _clearSelectedPhoto() {
+    setState(() {
+      _removePhoto = true;
+      _selectedPhotoBase64 = null;
+      _selectedPhotoBytes = null;
+    });
+  }
+
   Future<void> _saveChanges(String uid) async {
     if (_nameController.text.trim().isEmpty) {
       if (mounted) {
@@ -44,14 +127,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await _firestore.collection('users').doc(uid).update({
+      final updates = <String, dynamic>{
         'name': _nameController.text.trim(),
         'avatarEmoji': _selectedEmoji,
-      });
+      };
+      if (_selectedPhotoBase64 != null) {
+        updates['avatarBase64'] = _selectedPhotoBase64;
+      } else if (_removePhoto) {
+        updates['avatarBase64'] = FieldValue.delete();
+        updates['photoUrl'] = FieldValue.delete();
+      }
+
+      await _firestore.collection('users').doc(uid).update(updates);
 
       if (mounted) {
         showAppSnackBar(context, 'บันทึกข้อมูลสำเร็จ', isSuccess: true);
-        setState(() => _isEditing = false);
+        setState(() {
+          _isEditing = false;
+          _removePhoto = false;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -90,43 +184,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: StreamBuilder<DocumentSnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('users')
-              .doc(_user!.uid)
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
-            }
-            if (!snapshot.hasData || !snapshot.data!.exists) {
-              return const Center(child: Text('ไม่พบข้อมูลผู้ใช้'));
-            }
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(_user!.uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('เกิดข้อผิดพลาด: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData || !snapshot.data!.exists) {
+            return const Center(child: Text('ไม่พบข้อมูลผู้ใช้'));
+          }
 
-            final userData = snapshot.data!.data() as Map<String, dynamic>;
+          final userData = snapshot.data!.data() as Map<String, dynamic>;
 
-            if (!_isEditing) {
-              _nameController.text = userData['name'] ?? '';
-              _selectedEmoji = userData['avatarEmoji'] ?? '🧑‍💻';
-            }
+          if (!_isEditing) {
+            _nameController.text = userData['name'] ?? '';
+            _selectedEmoji = userData['avatarEmoji'] ?? '🧑‍💻';
+            _selectedPhotoBase64 = userData['avatarBase64'] as String?;
+            _selectedPhotoBytes = _decodeBase64Image(_selectedPhotoBase64);
+            _removePhoto = false;
+          }
 
-            return RefreshIndicator(
-              onRefresh: () async => setState(() {}),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-                children: [
-                  _buildProfileHeader(userData),
-                  const SizedBox(height: 20),
-                  _buildProfileCard(userData),
-                  const SizedBox(height: 16),
-                  _buildActions(context),
-                ],
-              ),
-            );
-          },
+          return RefreshIndicator(
+            onRefresh: () async => setState(() {}),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+                _buildProfileHeader(userData),
+                const SizedBox(height: 20),
+                _buildProfileCard(userData),
+                const SizedBox(height: 16),
+                _buildActions(context),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildAvatarContent(Map<String, dynamic> userData) {
+    final String emoji = _isEditing
+        ? _selectedEmoji
+        : (userData['avatarEmoji'] ?? '🧑‍💻');
+    final Uint8List? bytes = _isEditing
+        ? (_removePhoto ? null : _selectedPhotoBytes)
+        : _decodeBase64Image(userData['avatarBase64']);
+    final String photoUrl = _isEditing && _removePhoto
+        ? ''
+        : (userData['photoUrl'] ?? '').toString().trim();
+
+    if (bytes != null) {
+      return ClipOval(
+        child: Image.memory(
+          bytes,
+          width: 96,
+          height: 96,
+          fit: BoxFit.cover,
         ),
+      );
+    }
+
+    if (photoUrl.isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          photoUrl,
+          width: 96,
+          height: 96,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Center(
+            child: Text(emoji, style: const TextStyle(fontSize: 46)),
+          ),
+        ),
+      );
+    }
+
+    return Center(
+      child: Text(emoji, style: const TextStyle(fontSize: 46)),
     );
   }
 
@@ -134,33 +272,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String name = userData['name'] ?? 'ไม่มีชื่อ';
     final String nickname = (userData['nickname'] ?? '').toString().trim();
     final String email = userData['email'] ?? _user!.email ?? 'ไม่มีอีเมล';
-    final String emoji = userData['avatarEmoji'] ?? '🧑‍💻';
 
     return GlassTile(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       borderRadius: 24,
       child: Column(
         children: [
-          Container(
-            width: 96,
-            height: 96,
-            decoration: BoxDecoration(
-              gradient: AppColors.primaryGradient,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3.5),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+          GestureDetector(
+            onTap: _isLoading ? null : _pickProfileImage,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.primaryGradient,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: _buildAvatarContent(userData),
+                ),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: const Icon(
+                      Icons.camera_alt_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ],
-            ),
-            child: Center(
-              child: Text(
-                _isEditing ? _selectedEmoji : emoji,
-                style: const TextStyle(fontSize: 46),
-              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -178,7 +336,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 4),
           Text(
             email,
-            style: const TextStyle(fontSize: 14.5, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 14.5,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
@@ -222,7 +383,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildDisplayInfo(Map<String, dynamic> userData) {
-    final school = (userData['school'] ?? userData['schoolName'] ?? '').toString().trim();
+    final school = (userData['school'] ?? userData['schoolName'] ?? '')
+        .toString()
+        .trim();
     final province = (userData['province'] ?? '').toString().trim();
     final level = (userData['level'] ?? '').toString().trim();
 
@@ -288,7 +451,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildEditForm(Map<String, dynamic> userData) {
-    final school = (userData['school'] ?? userData['schoolName'] ?? '').toString().trim();
+    final school = (userData['school'] ?? userData['schoolName'] ?? '')
+        .toString()
+        .trim();
+    final hasPhoto = !_removePhoto &&
+        (_selectedPhotoBytes != null ||
+            (userData['photoUrl'] ?? '').toString().trim().isNotEmpty);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,6 +485,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _translateRole(userData['role'] ?? '-'),
         ),
         const SizedBox(height: 18),
+        const Text(
+          'รูปโปรไฟล์',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _isLoading ? null : _pickProfileImage,
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: const Text('เลือกรูปโปรไฟล์'),
+            ),
+            if (hasPhoto)
+              TextButton.icon(
+                onPressed: _isLoading ? null : _clearSelectedPhoto,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('ลบรูป (ใช้อิโมจิแทน)'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
         _buildEmojiPicker(),
         const SizedBox(height: 22),
         Row(
@@ -326,8 +524,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () {
                 setState(() {
                   _isEditing = false;
+                  _removePhoto = false;
                   _nameController.text = userData['name'] ?? '';
                   _selectedEmoji = userData['avatarEmoji'] ?? '🧑‍💻';
+                  _selectedPhotoBase64 = userData['avatarBase64'] as String?;
+                  _selectedPhotoBytes =
+                      _decodeBase64Image(_selectedPhotoBase64);
                 });
               },
               style: OutlinedButton.styleFrom(minimumSize: const Size(96, 44)),
@@ -356,23 +558,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildEmojiPicker() {
-    const emojis = [
-      '🧑‍💻',
-      '🧑‍🔬',
-      '🎨',
-      '💡',
-      '🚀',
-      '🧠',
-      '✍️',
-      '👩‍🎓',
-      '👨‍🏫',
-      '🔬',
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'เลือกไอคอนประจำตัว',
+          'หรือเลือกอิโมจิประจำตัว (เลือกได้ 60 แบบ)',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 13,
@@ -380,33 +570,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 50,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: emojis.map((emoji) {
-              final isSelected = _selectedEmoji == emoji;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedEmoji = emoji),
-                child: Container(
-                  width: 50,
-                  height: 50,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primarySoft
-                        : Colors.white.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(25),
-                    border: isSelected
-                        ? Border.all(color: AppColors.primary, width: 2)
-                        : Border.all(color: AppColors.border),
+        Container(
+          height: 188,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _emojis.map((emoji) {
+                final isSelected = _selectedEmoji == emoji &&
+                    (_removePhoto || _selectedPhotoBytes == null);
+                return GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _selectedEmoji = emoji;
+                      _removePhoto = true;
+                      _selectedPhotoBase64 = null;
+                      _selectedPhotoBytes = null;
+                    });
+                  },
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primarySoft
+                          : Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(23),
+                      border: isSelected
+                          ? Border.all(color: AppColors.primary, width: 2)
+                          : Border.all(color: AppColors.border),
+                    ),
+                    child: Center(
+                      child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                    ),
                   ),
-                  child: Center(
-                    child: Text(emoji, style: const TextStyle(fontSize: 24)),
-                  ),
-                ),
-              );
-            }).toList(),
+                );
+              }).toList(),
+            ),
           ),
         ),
       ],

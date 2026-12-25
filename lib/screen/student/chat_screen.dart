@@ -7,6 +7,77 @@ import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key});
 
+  String? _buildTypingText(
+    Map<String, dynamic> projectData,
+    String currentUid,
+    List<dynamic> members,
+  ) {
+    final rawTyping = projectData['typingUsers'];
+    if (rawTyping == null) return null;
+
+    final now = DateTime.now();
+    final List<String> typingNames = [];
+
+    String resolveName(String uid, {String? fallback}) {
+      if (fallback != null && fallback.trim().isNotEmpty) {
+        return fallback.trim();
+      }
+      for (final m in members) {
+        if (m is Map && m['uid'] == uid) {
+          final name = (m['name'] ?? '').toString().trim();
+          if (name.isNotEmpty) return name;
+        }
+      }
+      return 'สมาชิก';
+    }
+
+    if (rawTyping is Map) {
+      rawTyping.forEach((key, value) {
+        final uid = key.toString();
+        if (uid == currentUid || value == null || value == false) return;
+
+        if (value is Map) {
+          final updatedAt = value['updatedAt'];
+          if (updatedAt is Timestamp &&
+              now.difference(updatedAt.toDate()).inSeconds > 15) {
+            return;
+          }
+          typingNames.add(resolveName(uid, fallback: value['name']?.toString()));
+        } else if (value is String) {
+          typingNames.add(resolveName(uid, fallback: value));
+        } else if (value == true) {
+          typingNames.add(resolveName(uid));
+        }
+      });
+    } else if (rawTyping is List) {
+      for (final item in rawTyping) {
+        if (item is Map) {
+          final uid = (item['uid'] ?? '').toString();
+          if (uid.isEmpty || uid == currentUid) continue;
+          final updatedAt = item['updatedAt'];
+          if (updatedAt is Timestamp &&
+              now.difference(updatedAt.toDate()).inSeconds > 15) {
+            continue;
+          }
+          typingNames.add(resolveName(uid, fallback: item['name']?.toString()));
+        } else {
+          final uid = item.toString();
+          if (uid.isEmpty || uid == currentUid) continue;
+          typingNames.add(resolveName(uid));
+        }
+      }
+    }
+
+    if (typingNames.isEmpty) return null;
+    if (typingNames.length == 1) {
+      return '${typingNames.first} กำลังพิมพ์';
+    }
+    if (typingNames.length == 2) {
+      return '${typingNames[0]} และ ${typingNames[1]} กำลังพิมพ์';
+    }
+    return '${typingNames.first} และอีก ${typingNames.length - 1} คน กำลังพิมพ์';
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -52,6 +123,8 @@ class ChatScreen extends StatelessWidget {
             final List<dynamic> members = projectData['members'] ?? [];
             final int memberCount = members.length;
             final bool hasTeacher = members.any((m) => m['role'] == 'teacher');
+            final String? typingText =
+                _buildTypingText(projectData, user.uid, members);
 
             return GlassTile(
               borderRadius: 18,
@@ -91,25 +164,48 @@ class ChatScreen extends StatelessWidget {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                subtitle: RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.textSecondary,
-                    ),
-                    children: [
-                      TextSpan(text: 'สมาชิก $memberCount คน '),
-                      if (hasTeacher)
-                        const TextSpan(
-                          text: '(มีที่ปรึกษา)',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
+                subtitle: typingText != null
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                typingText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const _TypingDots(color: AppColors.primary),
+                          ],
                         ),
-                    ],
-                  ),
-                ),
+                      )
+                    : RichText(
+                        text: TextSpan(
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                          children: [
+                            TextSpan(text: 'สมาชิก $memberCount คน '),
+                            if (hasTeacher)
+                              const TextSpan(
+                                text: '(มีที่ปรึกษา)',
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                 trailing: const Icon(
                   Icons.chevron_right_rounded,
                   color: AppColors.textMuted,
@@ -117,6 +213,60 @@ class ChatScreen extends StatelessWidget {
               ),
             );
           },
+        );
+      },
+    );
+  }
+}
+
+class _TypingDots extends StatefulWidget {
+  const _TypingDots({required this.color});
+
+  final Color color;
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(3, (index) {
+            final progress = (_controller.value - index * 0.2) % 1.0;
+            final opacity = progress < 0.5 ? 0.35 + (progress * 1.3) : 1.0 - ((progress - 0.5) * 1.3);
+            return Container(
+              width: 4,
+              height: 4,
+              margin: const EdgeInsets.symmetric(horizontal: 1.5),
+              decoration: BoxDecoration(
+                color: widget.color.withValues(alpha: opacity.clamp(0.25, 1.0)),
+                shape: BoxShape.circle,
+              ),
+            );
+          }),
         );
       },
     );
