@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/screen/shared/project_comments_sheet.dart';
 
 // --- Data Models ---
 
@@ -665,21 +666,41 @@ class _TaskTile extends StatelessWidget {
             decoration: isDone ? TextDecoration.lineThrough : null,
           ),
         ),
-        subtitle: due == null && assigned == null && !hasContent
-            ? null
-            : Text(
-                [
-                  if (due != null)
-                    '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
-                  if (assigned != null)
-                    '${assigned['emoji'] ?? '🧑‍💻'} ${assigned['name'] ?? ''}',
-                  if (hasContent) '✍️ เขียนเนื้อหาแล้ว',
-                ].join('  •  '),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: overdue ? color : const Color(0xFF64748B),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (due != null || assigned != null || hasContent)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  [
+                    if (due != null)
+                      '${overdue ? "เลยกำหนด" : "ส่ง"} ${due.day}/${due.month}/${due.year}',
+                    if (assigned != null)
+                      '${assigned['emoji'] ?? '🧑‍💻'} ${assigned['name'] ?? ''}',
+                    if (hasContent) '✍️ เขียนเนื้อหาแล้ว',
+                  ].join('  •  '),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: overdue ? color : const Color(0xFF64748B),
+                  ),
                 ),
               ),
+            const SizedBox(height: 6),
+            CommentCountBadge(
+              projectId: projectId,
+              taskId: taskDoc.id,
+              onTap: () => showProjectCommentsSheet(
+                context,
+                projectId: projectId,
+                taskId: taskDoc.id,
+                taskTitle: (data['title'] ?? 'ไม่มีชื่องาน').toString(),
+                currentUserRole: 'student',
+              ),
+            ),
+          ],
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

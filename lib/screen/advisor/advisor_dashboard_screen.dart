@@ -373,46 +373,149 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: projectDocs.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        final group = ProjectGroup.fromFirestore(projectDocs[index]);
-        return GlassTile(
-          borderRadius: 18,
-          leftAccentColor: AppColors.primary,
-          padding: const EdgeInsets.all(16),
-          onTap: () => _navigateToProjectDetails(group),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.folder_shared_rounded,
-                  color: AppColors.primary,
-                  size: 24,
+        final projectDoc = projectDocs[index];
+        final projectData = projectDoc.data() as Map<String, dynamic>;
+        final group = ProjectGroup.fromFirestore(projectDoc);
+        final List<dynamic> members = projectData['members'] ?? [];
+        final String projectType = (projectData['type'] ?? '').toString();
+
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('Events')
+              .doc(group.id)
+              .collection('tasks')
+              .snapshots(),
+          builder: (context, taskSnapshot) {
+            final allDocs = taskSnapshot.data?.docs ?? [];
+            final tasks = allDocs.where((d) {
+              final data = d.data() as Map<String, dynamic>;
+              return data['isChapter'] != true;
+            }).toList();
+
+            final total = tasks.length;
+            final done = tasks.where((d) {
+              final data = d.data() as Map<String, dynamic>;
+              return data['isDone'] == true;
+            }).length;
+            final remaining = total - done;
+            final progress = total > 0 ? done / total : 0.0;
+
+            return GlassTile(
+              borderRadius: 18,
+              padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+              onTap: () => _navigateToProjectDetails(group),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.folder_shared_rounded,
+                                  color: AppColors.primary,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      group.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15.5,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        if (projectType.isNotEmpty) projectType,
+                                        'สมาชิก ${members.length} คน',
+                                      ].join(' · '),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textMuted,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 7,
+                              backgroundColor: AppColors.primarySoft,
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'เสร็จแล้ว $done/$total งาน (${(progress * 100).round()}%)',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              Text(
+                                'เหลืออีก $remaining งาน',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: remaining == 0 && total > 0
+                                      ? const Color(0xFF10B981)
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  group.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.textMuted,
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
