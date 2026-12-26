@@ -1,0 +1,47 @@
+import 'package:project_in_my_pocket_beta_ver1/models/sample_report.dart';
+
+// TODO: เปลี่ยนเป็นข้อมูลจริงจากไฟล์อ้างอิงก่อนเผยแพร่
+const List<SampleReport> sampleReports = [
+  SampleReport(
+    id: 'placeholder-1',
+    title: 'รอเพิ่มเล่มตัวอย่าง 1',
+    year: 0,
+    contest: 'รอระบุรายการแข่งขัน',
+    category: 'รอระบุหมวด',
+    summary: 'ยังไม่มีข้อมูลจากไฟล์อ้างอิง กรุณาแทนที่ก่อนนำไปใช้งาน',
+    tags: [],
+    url: '',
+    kind: ReportKind.pdf,
+    source: 'รอระบุแหล่งที่มา',
+    rights: ReportRights.publicLink,
+    highlights: [],
+  ),
+  SampleReport(
+    id: 'placeholder-2',
+    title: 'รอเพิ่มเล่มตัวอย่าง 2',
+    year: 0,
+    contest: 'รอระบุรายการแข่งขัน',
+    category: 'รอระบุหมวด',
+    summary: 'ยังไม่มีข้อมูลจากไฟล์อ้างอิง กรุณาแทนที่ก่อนนำไปใช้งาน',
+    tags: [],
+    url: '',
+    kind: ReportKind.pdf,
+    source: 'รอระบุแหล่งที่มา',
+    rights: ReportRights.publicLink,
+    highlights: [],
+  ),
+  SampleReport(
+    id: 'placeholder-3',
+    title: 'รอเพิ่มเล่มตัวอย่าง 3',
+    year: 0,
+    contest: 'รอระบุรายการแข่งขัน',
+    category: 'รอระบุหมวด',
+    summary: 'ยังไม่มีข้อมูลจากไฟล์อ้างอิง กรุณาแทนที่ก่อนนำไปใช้งาน',
+    tags: [],
+    url: '',
+    kind: ReportKind.web,
+    source: 'รอระบุแหล่งที่มา',
+    rights: ReportRights.publicLink,
+    highlights: [],
+  ),
+];
