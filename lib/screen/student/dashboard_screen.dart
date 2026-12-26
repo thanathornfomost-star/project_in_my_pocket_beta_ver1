@@ -1433,33 +1433,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildBottomNavBar() {
-    return NavigationBar(
-      selectedIndex: _activeNavIndex,
-      onDestinationSelected: (index) => setState(() => _activeNavIndex = index),
-      backgroundColor: Colors.white.withValues(alpha: 0.88),
-      indicatorColor: const Color(0xFFDBEAFE),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_rounded),
-          label: 'หน้าหลัก',
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.skyTint),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.textPrimary.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: NavigationBar(
+              height: 74,
+              selectedIndex: _activeNavIndex,
+              onDestinationSelected: (index) =>
+                  setState(() => _activeNavIndex = index),
+              backgroundColor: Colors.transparent,
+              indicatorColor: AppColors.primarySoft,
+              indicatorShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'หน้าหลัก',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.school_rounded),
+                  label: 'เรียนรู้',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.assignment_rounded),
+                  label: 'งาน',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_rounded),
+                  label: 'แชต',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_rounded),
+                  label: 'โปรไฟล์',
+                ),
+              ],
+            ),
+          ),
         ),
-        NavigationDestination(
-          icon: Icon(Icons.school_rounded),
-          label: 'เรียนรู้',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.assignment_rounded),
-          label: 'งาน',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.chat_bubble_rounded),
-          label: 'แชต',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_rounded),
-          label: 'โปรไฟล์',
-        ),
-      ],
+      ),
     );
   }
 }

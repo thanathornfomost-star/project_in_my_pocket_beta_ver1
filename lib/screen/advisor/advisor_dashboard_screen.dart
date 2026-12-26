@@ -43,10 +43,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   }
 
   void _showComingSoon() {
-    showAppSnackBar(
-      context,
-      'ฟีเจอร์นี้กำลังจะมาในเร็วๆ นี้ (Coming Soon)',
-    );
+    showAppSnackBar(context, 'ฟีเจอร์นี้กำลังจะมาในเร็วๆ นี้ (Coming Soon)');
   }
 
   void _showJoinProjectDialog() {
@@ -169,8 +166,8 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
               _activeNavIndex == 1
                   ? 'แชตกลุ่มโครงงาน'
                   : _activeNavIndex == 2
-                      ? 'โปรไฟล์อาจารย์'
-                      : 'หน้าหลัก (อาจารย์)',
+                  ? 'โปรไฟล์อาจารย์'
+                  : 'หน้าหลัก (อาจารย์)',
             ),
             actions: [
               IconButton(
@@ -218,25 +215,53 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   }
 
   Widget _buildBottomNavBar() {
-    return NavigationBar(
-      selectedIndex: _activeNavIndex,
-      onDestinationSelected: (index) => setState(() => _activeNavIndex = index),
-      backgroundColor: Colors.white.withValues(alpha: 0.88),
-      indicatorColor: AppColors.primarySoft,
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_rounded),
-          label: 'หน้าหลัก',
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.skyTint),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.textPrimary.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: NavigationBar(
+              height: 74,
+              selectedIndex: _activeNavIndex,
+              onDestinationSelected: (index) =>
+                  setState(() => _activeNavIndex = index),
+              backgroundColor: Colors.transparent,
+              indicatorColor: AppColors.primarySoft,
+              indicatorShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'หน้าหลัก',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_rounded),
+                  label: 'แชต',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_rounded),
+                  label: 'โปรไฟล์',
+                ),
+              ],
+            ),
+          ),
         ),
-        NavigationDestination(
-          icon: Icon(Icons.chat_bubble_rounded),
-          label: 'แชต',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_rounded),
-          label: 'โปรไฟล์',
-        ),
-      ],
+      ),
     );
   }
 
