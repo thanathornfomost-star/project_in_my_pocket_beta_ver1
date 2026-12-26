@@ -1220,6 +1220,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           )
         else
           ...chapters.map((chapter) {
+            final totalDocs = chapter.tasks.length;
+            final doneDocs = chapter.tasks.where((d) {
+              return (d.data() as Map<String, dynamic>)['isDone'] == true;
+            }).length;
+            final remainingDocs = totalDocs - doneDocs;
+
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
@@ -1241,7 +1247,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    '${chapter.tasks.length} หัวข้อเอกสาร',
+                    '$totalDocs หัวข้อ · เสร็จแล้ว $doneDocs · ยังไม่เสร็จ $remainingDocs',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
@@ -1267,9 +1273,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: isDone
+                              ? const Color(0xFFF0FDF4)
+                              : const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(
+                            color: isDone
+                                ? const Color(0xFFBBF7D0)
+                                : AppColors.border,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1340,6 +1352,48 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               spacing: 8,
                               runSpacing: 6,
                               children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDone
+                                        ? const Color(0xFFDCFCE7)
+                                        : const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: isDone
+                                          ? const Color(0xFF86EFAC)
+                                          : const Color(0xFFFCD34D),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isDone
+                                            ? Icons.check_circle_rounded
+                                            : Icons.schedule_rounded,
+                                        size: 13,
+                                        color: isDone
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFB45309),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        isDone ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDone
+                                              ? const Color(0xFF15803D)
+                                              : const Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                                 InkWell(
                                   onTap: () => _showAssignTaskDialog(
                                     doc,
