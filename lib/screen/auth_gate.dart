@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/auth/profile_setup_wizard_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/auth/role_onboarding_screen.dart';
@@ -21,8 +22,10 @@ class AuthGate extends StatelessWidget {
         }
         final user = snapshot.data;
         if (user == null) {
+          OneSignal.logout();
           return const LoginScreen();
         }
+        OneSignal.login(user.uid);
         return RoleBasedRedirect(user: user);
       },
     );
@@ -116,7 +119,8 @@ class _RoleBasedRedirectState extends State<RoleBasedRedirect> {
         }
 
         // Show role-specific onboarding once for newly created accounts.
-        final onboardingCompleted = data['onboardingCompleted'] as bool? ?? true;
+        final onboardingCompleted =
+            data['onboardingCompleted'] as bool? ?? true;
         if (!onboardingCompleted) {
           final nickname =
               (data['nickname'] as String?)?.trim().isNotEmpty == true

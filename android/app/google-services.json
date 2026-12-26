@@ -12,7 +12,20 @@
           "package_name": "com.example.project_in_my_pocket_beta_ver1"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1088859395818-ctntssgm1rp5smr9djitdnagr2shpfsq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.project_in_my_pocket_beta_ver1",
+            "certificate_hash": "4ed963a60700c43e90039e025576c11428a2a99b"
+          }
+        },
+        {
+          "client_id": "1088859395818-qu00bk311irjdj05qhpalie3j9vakc5b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDmOnEnA5Aqtuuk_jlt-Z8MBM5dEVW2GVI"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088859395818-qu00bk311irjdj05qhpalie3j9vakc5b.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1088859395818-88sc2vqlamr811rqild7vdt0je84h0u8.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.projectInMyPocketBetaVer1"
+              }
+            }
+          ]
         }
       }
     }
