@@ -80,13 +80,173 @@ class LearnScreen extends StatelessWidget {
                   description:
                       'เรียนรู้โครงสร้างและวิธีการเขียนรายงานการวิจัยฉบับสมบูรณ์',
                   details:
-                      'โครงงานวิจัย (Research Project)\nขั้นตอนการทำโครงงานวิจัยแบบละเอียด\n\nขั้นที่ 1 — กำหนดหัวข้อและขอบเขตวิจัย\n\nเลือกหัวข้อที่มีความชัดเจนว่าจะ "ตอบคำถามอะไร" ไม่กว้างจนทำไม่ทัน ไม่แคบจนไม่มีข้อมูลสนับสนุน\n\nขั้นที่ 2 — ทบทวนวรรณกรรม (Literature Review)\n\nรวบรวมงานวิจัย บทความ ทฤษฎีที่เกี่ยวข้อง เพื่อดูว่ามีใครศึกษาเรื่องนี้แล้วบ้าง ผลเป็นอย่างไร\nใช้เพื่อหาช่องว่างงานวิจัย (research gap) ที่งานของเรายังไม่มีใครตอบ\n\nขั้นที่ 3 — ตั้งคำถามวิจัย/สมมติฐาน/กรอบแนวคิด\n\nเขียนคำถามวิจัยหลักและคำถามย่อย\nสร้างกรอบแนวคิด (conceptual framework) แสดงความสัมพันธ์ของตัวแปรที่ศึกษา\n\nขั้นที่ 4 — เลือกวิธีวิจัย (Methodology)\n\nเชิงปริมาณ (Quantitative): ใช้แบบสอบถาม การทดลอง วิเคราะห์ด้วยสถิติ เหมาะกับข้อมูลที่วัดเป็นตัวเลขได้\nเชิงคุณภาพ (Qualitative): ใช้การสัมภาษณ์ สังเกตการณ์ วิเคราะห์เชิงเนื้อหา เหมาะกับการเข้าใจปรากฏการณ์เชิงลึก\nกำหนดกลุ่มตัวอย่าง วิธีการสุ่ม และขนาดตัวอย่างให้เหมาะสม\n\nขั้นที่ 5 — สร้างเครื่องมือวิจัย\n\nออกแบบแบบสอบถาม/แบบสัมภาษณ์ ทดสอบความน่าเชื่อถือ (reliability) และความตรง (validity) ก่อนนำไปใช้จริง\n\nขั้นที่ 6 — เก็บข้อมูลภาคสนาม\n\nวางแผนช่วงเวลาและพื้นที่เก็บข้อมูลให้ชัดเจน\nคำนึงถึงจริยธรรมการวิจัย เช่น การขอความยินยอมจากผู้ให้ข้อมูล การรักษาความลับ\n\nขั้นที่ 7 — วิเคราะห์ข้อมูล\n\nเชิงปริมาณ: ใช้โปรแกรมสถิติ (เช่น SPSS, Excel) วิเคราะห์ตามสมมติฐาน\nเชิงคุณภาพ: จัดหมวดหมู่เนื้อหา (coding) หาแก่นเรื่อง (theme) ที่ปรากฏซ้ำๆ\n\nขั้นที่ 8 — เขียนรายงานวิจัยฉบับสมบูรณ์\n\nโครงสร้างทั่วไป: บทนำ → ทบทวนวรรณกรรม → วิธีดำเนินการวิจัย → ผลการวิจัย → อภิปรายผล → สรุปและข้อเสนอแนะ → เอกสารอ้างอิง\nอ้างอิงแหล่งข้อมูลให้ถูกต้องตามรูปแบบที่กำหนด (APA, Chicago ฯลฯ)',
-                ),
-              ],
+                  'โครงงานวิจัย (Research Project)\nขั้นตอนการทำโครงงานวิจัยแบบละเอียด\n\nขั้นที่ 1 — กำหนดหัวข้อและขอบเขตวิจัย\n\nเลือกหัวข้อที่มีความชัดเจนว่าจะ "ตอบคำถามอะไร" ไม่กว้างจนทำไม่ทัน ไม่แคบจนไม่มีข้อมูลสนับสนุน\n\nขั้นที่ 2 — ทบทวนวรรณกรรม (Literature Review)\n\nรวบรวมงานวิจัย บทความ ทฤษฎีที่เกี่ยวข้อง เพื่อดูว่ามีใครศึกษาเรื่องนี้แล้วบ้าง ผลเป็นอย่างไร\nใช้เพื่อหาช่องว่างงานวิจัย (research gap) ที่งานของเรายังไม่มีใครตอบ\n\nขั้นที่ 3 — ตั้งคำถามวิจัย/สมมติฐาน/กรอบแนวคิด\n\nเขียนคำถามวิจัยหลักและคำถามย่อย\nสร้างกรอบแนวคิด (conceptual framework) แสดงความสัมพันธ์ของตัวแปรที่ศึกษา\n\nขั้นที่ 4 — เลือกวิธีวิจัย (Methodology)\n\nเชิงปริมาณ (Quantitative): ใช้แบบสอบถาม การทดลอง วิเคราะห์ด้วยสถิติ เหมาะกับข้อมูลที่วัดเป็นตัวเลขได้\nเชิงคุณภาพ (Qualitative): ใช้การสัมภาษณ์ สังเกตการณ์ วิเคราะห์เชิงเนื้อหา เหมาะกับการเข้าใจปรากฏการณ์เชิงลึก\nกำหนดกลุ่มตัวอย่าง วิธีการสุ่ม และขนาดตัวอย่างให้เหมาะสม\n\nขั้นที่ 5 — สร้างเครื่องมือวิจัย\n\nออกแบบแบบสอบถาม/แบบสัมภาษณ์ ทดสอบความน่าเชื่อถือ (reliability) และความตรง (validity) ก่อนนำไปใช้จริง\n\nขั้นที่ 6 — เก็บข้อมูลภาคสนาม\n\nวางแผนช่วงเวลาและพื้นที่เก็บข้อมูลให้ชัดเจน\nคำนึงถึงจริยธรรมการวิจัย เช่น การขอความยินยอมจากผู้ให้ข้อมูล การรักษาความลับ\n\nขั้นที่ 7 — วิเคราะห์ข้อมูล\n\nเชิงปริมาณ: ใช้โปรแกรมสถิติ (เช่น SPSS, Excel) วิเคราะห์ตามสมมติฐาน\nเชิงคุณภาพ: จัดหมวดหมู่เนื้อหา (coding) หาแก่นเรื่อง (theme) ที่ปรากฏซ้ำๆ\n\nขั้นที่ 8 — เขียนรายงานวิจัยฉบับสมบูรณ์\n\nโครงสร้างทั่วไป: บทนำ → ทบทวนวรรณกรรม → วิธีดำเนินการวิจัย → ผลการวิจัย → อภิปรายผล → สรุปและข้อเสนอแนะ → เอกสารอ้างอิง\nอ้างอิงแหล่งข้อมูลให้ถูกต้องตามรูปแบบที่กำหนด (APA, Chicago ฯลฯ)',
             ),
-          ),
+          ],
+        ),
+      ),
     );
   }
+}
+
+class _LearningHeroCard extends StatelessWidget {
+  const _LearningHeroCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: SizedBox(
+        height: 258,
+        width: double.infinity,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0xFFE5091D))),
+            const Positioned.fill(
+              child: CustomPaint(painter: _LearningHeroPainter()),
+            ),
+            Positioned(
+              top: 8,
+              right: -48,
+              child: Transform.rotate(
+                angle: -0.55,
+                child: Container(
+                  width: 290,
+                  height: 78,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF17191D),
+                    borderRadius: BorderRadius.circular(42),
+                    border: Border.all(
+                      color: const Color(0xFF42464D),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(36),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFFFEEF0),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.grid_view_rounded,
+                            color: Color(0xFFE5091D),
+                            size: 23,
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        const Icon(
+                          Icons.graphic_eq_rounded,
+                          color: Color(0xFFB8BBC1),
+                          size: 26,
+                        ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: Color(0xFFB8BBC1),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 20,
+              right: 16,
+              bottom: 17,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'LEARN  /  CREATE',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.8,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'คิดไอเดียให้เป็นจริง',
+                    style: TextStyle(
+                      color: Color(0xFF0B1739),
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                      height: 1.15,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'คู่มือและแนวทางเริ่มต้นทำโครงงาน',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LearningHeroPainter extends CustomPainter {
+  const _LearningHeroPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height * 0.59)
+      ..cubicTo(
+        size.width * 0.08,
+        size.height * 0.78,
+        size.width * 0.24,
+        size.height * 0.81,
+        size.width * 0.43,
+        size.height * 0.86,
+      )
+      ..cubicTo(
+        size.width * 0.64,
+        size.height * 0.92,
+        size.width * 0.78,
+        size.height * 0.91,
+        size.width,
+        size.height * 0.79,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LearningHeroPainter oldDelegate) => false;
 }
 
 class LearningTopicCard extends StatelessWidget {
