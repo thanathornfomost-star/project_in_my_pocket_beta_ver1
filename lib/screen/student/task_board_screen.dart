@@ -775,7 +775,7 @@ Future<void> _showTaskFormDialog(
   final taskData = isEditing ? taskDoc.data() as Map<String, dynamic> : null;
 
   final formKey = GlobalKey<FormState>();
-  final titleController = TextEditingController(text: taskData?['title']);
+  var title = (taskData?['title'] ?? '').toString();
   DateTime? selectedDate = (taskData?['dueDate'] as Timestamp?)?.toDate();
   Member? selectedMember;
   if (taskData?['assignedTo'] != null && teamMembers.isNotEmpty) {
@@ -828,7 +828,6 @@ Future<void> _showTaskFormDialog(
                           onPressed: isSaving
                               ? null
                               : () {
-                                  FocusScope.of(sheetContext).unfocus();
                                   Navigator.pop(sheetContext);
                                 },
                         ),
@@ -836,8 +835,9 @@ Future<void> _showTaskFormDialog(
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
-                      controller: titleController,
+                      initialValue: title,
                       enabled: !isSaving,
+                      onChanged: (value) => title = value,
                       decoration: InputDecoration(
                         labelText: 'ชื่องาน',
                         border: OutlineInputBorder(
@@ -955,7 +955,6 @@ Future<void> _showTaskFormDialog(
                             onPressed: isSaving
                                 ? null
                                 : () {
-                                    FocusScope.of(sheetContext).unfocus();
                                     Navigator.pop(sheetContext);
                                   },
                             style: OutlinedButton.styleFrom(
@@ -976,14 +975,13 @@ Future<void> _showTaskFormDialog(
                                     if (!formKey.currentState!.validate()) {
                                       return;
                                     }
-                                    FocusScope.of(sheetContext).unfocus();
                                     setModalState(() {
                                       isSaving = true;
                                       errorMessage = null;
                                     });
 
                                     final data = <String, dynamic>{
-                                      'title': titleController.text.trim(),
+                                      'title': title.trim(),
                                       'dueDate': selectedDate != null
                                           ? Timestamp.fromDate(selectedDate!)
                                           : null,
@@ -1090,7 +1088,6 @@ Future<void> _showTaskFormDialog(
       );
     },
   );
-  titleController.dispose();
 }
 
 // --- Utility function to check and toggle parent chapter status ---
@@ -1239,7 +1236,6 @@ Future<void> showReportFormSheet(
                       onPressed: isSaving
                           ? null
                           : () {
-                              FocusScope.of(sheetContext).unfocus();
                               Navigator.pop(sheetContext);
                             },
                       child: Text(isNew ? 'ข้ามไปก่อน' : 'ยกเลิก'),

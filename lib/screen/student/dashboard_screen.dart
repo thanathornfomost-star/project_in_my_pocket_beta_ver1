@@ -8,7 +8,6 @@ import 'package:project_in_my_pocket_beta_ver1/screen/student/profile_screen.dar
 import 'package:project_in_my_pocket_beta_ver1/screen/student/chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/task_board_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
-import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 import 'package:project_in_my_pocket_beta_ver1/util/project_templates.dart';
 
@@ -728,6 +727,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 _buildQuickActionCard(
                   "🧑‍🤝‍🧑",
                   "เชิญเพื่อน",
+                  iconData: Icons.group_add_rounded,
                   onTap: () {
                     _showInviteFriendDialog(activeProject['inviteCode']);
                   },
@@ -1604,6 +1604,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildQuickActionCard(
     String icon,
     String title, {
+    IconData? iconData,
     VoidCallback? onTap,
     bool isEnabled = true,
   }) {
@@ -1641,7 +1642,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(icon, style: const TextStyle(fontSize: 32)),
+                  if (iconData == null)
+                    Text(icon, style: const TextStyle(fontSize: 32))
+                  else
+                    Icon(iconData, size: 32, color: const Color(0xFF2563EB)),
                   const SizedBox(height: 8),
                   Text(
                     title,
