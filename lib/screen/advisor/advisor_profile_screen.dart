@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 
 class AdvisorProfileScreen extends StatelessWidget {
   const AdvisorProfileScreen({super.key});
@@ -50,27 +51,13 @@ class AdvisorProfileScreen extends StatelessWidget {
               borderRadius: 24,
               child: Column(
                 children: [
-                  Container(
-                    width: 96,
-                    height: 96,
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3.5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        userData['avatarEmoji'] ?? '🧑‍🏫',
-                        style: const TextStyle(fontSize: 46),
-                      ),
-                    ),
+                  UserAvatar(
+                    emoji: (userData['avatarEmoji'] ?? '🧑‍🏫').toString(),
+                    avatarBase64: userData['avatarBase64'] as String?,
+                    photoUrl: userData['photoUrl'] as String?,
+                    size: 96,
+                    backgroundColor: AppColors.primary,
+                    border: Border.all(color: Colors.white, width: 3.5),
                   ),
                   const SizedBox(height: 14),
                   Text(

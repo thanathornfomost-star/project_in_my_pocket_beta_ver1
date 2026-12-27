@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/project_chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key});
@@ -42,7 +43,9 @@ class ChatScreen extends StatelessWidget {
               now.difference(updatedAt.toDate()).inSeconds > 15) {
             return;
           }
-          typingNames.add(resolveName(uid, fallback: value['name']?.toString()));
+          typingNames.add(
+            resolveName(uid, fallback: value['name']?.toString()),
+          );
         } else if (value is String) {
           typingNames.add(resolveName(uid, fallback: value));
         } else if (value == true) {
@@ -123,8 +126,11 @@ class ChatScreen extends StatelessWidget {
             final List<dynamic> members = projectData['members'] ?? [];
             final int memberCount = members.length;
             final bool hasTeacher = members.any((m) => m['role'] == 'teacher');
-            final String? typingText =
-                _buildTypingText(projectData, user.uid, members);
+            final String? typingText = _buildTypingText(
+              projectData,
+              user.uid,
+              members,
+            );
 
             return GlassTile(
               borderRadius: 18,
@@ -132,8 +138,8 @@ class ChatScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => StudentProjectChatScreen(
+                  smoothPageRoute(
+                    StudentProjectChatScreen(
                       projectId: projectId,
                       projectName: projectName,
                     ),
@@ -256,7 +262,9 @@ class _TypingDotsState extends State<_TypingDots>
           mainAxisSize: MainAxisSize.min,
           children: List.generate(3, (index) {
             final progress = (_controller.value - index * 0.2) % 1.0;
-            final opacity = progress < 0.5 ? 0.35 + (progress * 1.3) : 1.0 - ((progress - 0.5) * 1.3);
+            final opacity = progress < 0.5
+                ? 0.35 + (progress * 1.3)
+                : 1.0 - ((progress - 0.5) * 1.3);
             return Container(
               width: 4,
               height: 4,
