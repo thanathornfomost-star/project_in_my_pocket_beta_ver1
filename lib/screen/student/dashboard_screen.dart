@@ -8,6 +8,7 @@ import 'package:project_in_my_pocket_beta_ver1/screen/student/profile_screen.dar
 import 'package:project_in_my_pocket_beta_ver1/screen/student/chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/task_board_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 import 'package:project_in_my_pocket_beta_ver1/util/project_templates.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -1052,19 +1053,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   return Container(
                     color: isTeacher ? const Color(0xFFFEF2F2) : null,
                     child: ListTile(
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF1F5F9),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 20),
-                          ),
-                        ),
+                      leading: UserAvatar(
+                        emoji: emoji,
+                        avatarBase64: memberData['avatarBase64'] as String?,
+                        photoUrl: memberData['photoUrl'] as String?,
+                        size: 40,
                       ),
                       title: Text(
                         name,
@@ -1409,20 +1402,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _activeNavIndex = 4;
                   });
                 },
-                child: Container(
-                  width: 36,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
-                  ),
-                  child: Center(
-                    child: Text(
-                      userAvatar,
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
+                child: UserAvatar(
+                  emoji: userAvatar,
+                  avatarBase64: userData['avatarBase64'] as String?,
+                  photoUrl: userData['photoUrl'] as String?,
+                  size: 36,
+                  backgroundColor: const Color(0xFF2563EB),
+                  border: Border.all(color: Colors.white, width: 1.5),
                 ),
               ),
             ],
