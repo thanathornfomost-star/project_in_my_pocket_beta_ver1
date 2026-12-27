@@ -8,6 +8,7 @@ import 'package:project_in_my_pocket_beta_ver1/screen/student/profile_screen.dar
 import 'package:project_in_my_pocket_beta_ver1/screen/student/chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/student/task_board_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 import 'package:project_in_my_pocket_beta_ver1/util/project_templates.dart';
 
@@ -21,6 +22,24 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _activeNavIndex = 0;
   String? _activeProjectId;
+  Stream<DocumentSnapshot>? _userStream;
+  Stream<QuerySnapshot>? _projectsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _userStream = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots();
+      _projectsStream = FirebaseFirestore.instance
+          .collection('Events')
+          .where('memberUids', arrayContains: user.uid)
+          .snapshots();
+    }
+  }
 
   String _generateInviteCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -86,11 +105,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    _userStream ??= FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .snapshots();
+    _projectsStream ??= FirebaseFirestore.instance
+        .collection('Events')
+        .where('memberUids', arrayContains: user.uid)
+        .snapshots();
+
     return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .snapshots(),
+      stream: _userStream,
       builder: (context, userSnapshot) {
         if (!userSnapshot.hasData || userSnapshot.data?.data() == null) {
           return const Scaffold(
@@ -100,12 +125,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final userData = userSnapshot.data!.data() as Map<String, dynamic>;
 
         return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('Events')
-              .where('memberUids', arrayContains: user.uid)
-              .snapshots(),
+          stream: _projectsStream,
           builder: (context, projectSnapshot) {
-            if (projectSnapshot.connectionState == ConnectionState.waiting) {
+            if (!projectSnapshot.hasData &&
+                projectSnapshot.connectionState == ConnectionState.waiting) {
               return const Scaffold(
                 body: Center(child: CircularProgressIndicator()),
               );

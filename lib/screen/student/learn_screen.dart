@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 
 /// หน้าจอหลักสำหรับแสดงรายการหัวข้อการเรียนรู้
 class LearnScreen extends StatelessWidget {
@@ -274,10 +275,7 @@ class LearningTopicCard extends StatelessWidget {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) =>
-                LearningDetailScreen(title: title, details: details),
-          ),
+          smoothPageRoute(LearningDetailScreen(title: title, details: details)),
         );
       },
       child: Row(

@@ -5,6 +5,8 @@ import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_chat_scree
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_profile_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/group_detail_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
+import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 
 class ProjectGroup {
   final String id;
@@ -36,9 +38,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   void _navigateToProjectDetails(ProjectGroup group) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => GroupDetailScreen(projectGroup: group),
-      ),
+      smoothPageRoute(GroupDetailScreen(projectGroup: group)),
     );
   }
 
@@ -124,7 +124,7 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
       case 0:
         return _buildDashboardContent();
       case 1:
-        return const AdvisorChatScreen();
+        return AdvisorChatScreen();
       case 2:
         return const AdvisorProfileScreen();
       default:
@@ -180,20 +180,13 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
               const SizedBox(width: 4),
               GestureDetector(
                 onTap: () => setState(() => _activeNavIndex = 2),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
-                  ),
-                  child: Center(
-                    child: Text(
-                      userAvatar,
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
+                child: UserAvatar(
+                  emoji: userAvatar,
+                  avatarBase64: userData['avatarBase64'] as String?,
+                  photoUrl: userData['photoUrl'] as String?,
+                  size: 36,
+                  backgroundColor: AppColors.primary,
+                  border: Border.all(color: Colors.white, width: 1.5),
                 ),
               ),
               const SizedBox(width: 16),

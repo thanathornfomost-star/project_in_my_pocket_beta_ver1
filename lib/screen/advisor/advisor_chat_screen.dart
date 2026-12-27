@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_project_chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/sound_helper.dart';
 
 class AdvisorChatScreen extends StatelessWidget {
   const AdvisorChatScreen({super.key});
@@ -54,11 +56,11 @@ class AdvisorChatScreen extends StatelessWidget {
               borderRadius: 18,
               leftAccentColor: AppColors.primary,
               onTap: () {
+                AppSound.tap();
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        AdvisorProjectChatScreen(projectGroup: group),
+                  smoothPageRoute(
+                    AdvisorProjectChatScreen(projectGroup: group),
                   ),
                 );
               },
