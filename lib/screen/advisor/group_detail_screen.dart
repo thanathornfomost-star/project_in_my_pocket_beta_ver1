@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/shared/project_comments_sheet.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 
 class GroupDetailScreen extends StatefulWidget {
   const GroupDetailScreen({
@@ -43,12 +44,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     Map<String, dynamic> task,
     Map<String, String> memberNamesByUid,
   ) {
-    final directName = (task['assigneeName'] ??
-            task['assignedToName'] ??
-            task['responsibleName'] ??
-            '')
-        .toString()
-        .trim();
+    final directName =
+        (task['assigneeName'] ??
+                task['assignedToName'] ??
+                task['responsibleName'] ??
+                '')
+            .toString()
+            .trim();
     if (directName.isNotEmpty) return directName;
 
     final assignees = task['assignees'] ?? task['assignedTo'];
@@ -103,8 +105,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   (String thai, String? eng) _splitTitle(String title) {
-    final match =
-        RegExp(r'^(.+?)\s*\(([A-Za-z0-9 &/,.\-]+)\)$').firstMatch(title);
+    final match = RegExp(
+      r'^(.+?)\s*\(([A-Za-z0-9 &/,.\-]+)\)$',
+    ).firstMatch(title);
     if (match != null) {
       return (match.group(1)!.trim(), match.group(2)!.trim());
     }
@@ -119,9 +122,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (due == null) {
       return (const Color(0xFF3B82F6), 'ยังไม่กำหนดวันส่ง');
     }
-    final days = DateUtils.dateOnly(due)
-        .difference(DateUtils.dateOnly(DateTime.now()))
-        .inDays;
+    final days = DateUtils.dateOnly(
+      due,
+    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
     if (days < 0) return (const Color(0xFFEF4444), 'เลยกำหนด ${-days} วัน');
     if (days == 0) return (const Color(0xFFF59E0B), 'ส่งวันนี้');
     return (const Color(0xFF10B981), 'เหลืออีก $days วัน');
@@ -168,8 +171,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           current = byId[doc.id];
           continue;
         }
-        final parentKey =
-            (data['parentId'] ?? data['chapterId'] ?? '').toString();
+        final parentKey = (data['parentId'] ?? data['chapterId'] ?? '')
+            .toString();
         if (parentKey.isNotEmpty && byId.containsKey(parentKey)) {
           byId[parentKey]!.tasks.add(doc);
         } else if (current != null) {
@@ -208,8 +211,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       final boldFont = await PdfGoogleFonts.sarabunBold();
       final pdf = pw.Document();
 
-      final titleTh =
-          (projectData['name_th'] ?? widget.projectGroup.name).toString();
+      final titleTh = (projectData['name_th'] ?? widget.projectGroup.name)
+          .toString();
       final titleEn = (projectData['name_en'] ?? '').toString().trim();
       final projectType = (projectData['type'] ?? '-').toString();
 
@@ -253,11 +256,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                   builder: (_) {
                     final data = doc.data() as Map<String, dynamic>;
                     final title = (data['title'] ?? 'หัวข้อ').toString();
-                    final assignee =
-                        _resolveAssigneeLabel(data, memberNamesByUid);
+                    final assignee = _resolveAssigneeLabel(
+                      data,
+                      memberNamesByUid,
+                    );
                     final content = _readContent(data);
-                    final doneText =
-                        data['isDone'] == true ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ';
+                    final doneText = data['isDone'] == true
+                        ? 'เสร็จแล้ว'
+                        : 'ยังไม่เสร็จ';
                     return pw.Container(
                       margin: const pw.EdgeInsets.only(bottom: 10),
                       padding: const pw.EdgeInsets.all(10),
@@ -331,8 +337,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (_isExporting) return;
     setState(() => _isExporting = true);
     try {
-      final titleTh =
-          (projectData['name_th'] ?? widget.projectGroup.name).toString();
+      final titleTh = (projectData['name_th'] ?? widget.projectGroup.name)
+          .toString();
       final titleEn = (projectData['name_en'] ?? '').toString().trim();
       final projectType = (projectData['type'] ?? '-').toString();
 
@@ -342,7 +348,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           "xmlns:w='urn:schemas-microsoft-com:office:word' "
           "xmlns='http://www.w3.org/TR/REC-html40'>",
         )
-        ..writeln('<head><meta charset="utf-8"><title>${_escapeHtml(titleTh)}</title>')
+        ..writeln(
+          '<head><meta charset="utf-8"><title>${_escapeHtml(titleTh)}</title>',
+        )
         ..writeln(
           '<style>body{font-family:"TH Sarabun New","Sarabun",sans-serif;font-size:14pt;line-height:1.5;}'
           'h1{font-size:20pt;margin-bottom:4px;}'
@@ -401,9 +409,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   ) async {
     final data = taskDoc.data() as Map<String, dynamic>;
     final title = (data['title'] ?? 'งาน').toString();
-    final currentNames = _resolveAssigneeKeys(data, memberNamesByUid)
-        .where((n) => n != 'ยังไม่มอบหมาย')
-        .toSet();
+    final currentNames = _resolveAssigneeKeys(
+      data,
+      memberNamesByUid,
+    ).where((n) => n != 'ยังไม่มอบหมาย').toSet();
     final selectedUids = <String>{};
     for (final m in members) {
       if (m is Map && m['uid'] != null) {
@@ -459,9 +468,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         return CheckboxListTile(
                           value: checked,
                           contentPadding: EdgeInsets.zero,
-                          secondary: Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 20),
+                          secondary: LiveUserAvatar(
+                            uid: uid,
+                            fallbackEmoji: emoji,
+                            size: 34,
                           ),
                           title: Text(name),
                           subtitle: Text(
@@ -497,8 +507,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     .toList();
                 await taskDoc.reference.update({
                   'assignees': selectedUids.toList(),
-                  'assigneeUid':
-                      selectedUids.isNotEmpty ? selectedUids.first : null,
+                  'assigneeUid': selectedUids.isNotEmpty
+                      ? selectedUids.first
+                      : null,
                   'assigneeName': chosenNames.join(', '),
                 });
                 if (dialogContext.mounted) {
@@ -614,8 +625,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                             projectId: widget.projectGroup.id,
                             taskId: taskDoc.id,
                             taskTitle: title,
-                            currentUserRole:
-                                widget.isAdvisor ? 'teacher' : 'student',
+                            currentUserRole: widget.isAdvisor
+                                ? 'teacher'
+                                : 'student',
                           );
                         },
                       ),
@@ -638,8 +650,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       expands: true,
                       textAlignVertical: TextAlignVertical.top,
                       decoration: InputDecoration(
-                        hintText:
-                            'พิมพ์หรือวางเนื้อหาสำหรับหัวข้อเอกสารนี้...',
+                        hintText: 'พิมพ์หรือวางเนื้อหาสำหรับหัวข้อเอกสารนี้...',
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
                         border: OutlineInputBorder(
@@ -730,10 +741,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         },
       ),
     ).whenComplete(() {
-      Future.delayed(
-        const Duration(milliseconds: 350),
-        contentCtrl.dispose,
-      );
+      Future.delayed(const Duration(milliseconds: 350), contentCtrl.dispose);
     });
   }
 
@@ -808,8 +816,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     children: [
                       _buildOverviewBanner(total, done, remaining, progress),
                       Expanded(
-                        child: taskSnap.connectionState ==
-                                ConnectionState.waiting
+                        child:
+                            taskSnap.connectionState == ConnectionState.waiting
                             ? const Center(child: CircularProgressIndicator())
                             : TabBarView(
                                 children: [
@@ -917,8 +925,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     List<QueryDocumentSnapshot> allTasks,
     Map<String, String> memberNamesByUid,
   ) {
-    final nameTh =
-        (projectData['name_th'] ?? widget.projectGroup.name).toString();
+    final nameTh = (projectData['name_th'] ?? widget.projectGroup.name)
+        .toString();
     final nameEn = (projectData['name_en'] ?? '-').toString().trim();
     final type = (projectData['type'] ?? '-').toString();
     final ownerUid = (projectData['ownerUid'] ?? '').toString();
@@ -1072,13 +1080,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 final badgeText = role == 'teacher'
                     ? 'ครูที่ปรึกษา'
                     : isOwner
-                        ? 'หัวหน้าทีม'
-                        : 'สมาชิก';
+                    ? 'หัวหน้าทีม'
+                    : 'สมาชิก';
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFF1F5F9),
-                    child: Text(emoji),
+                  leading: LiveUserAvatar(
+                    uid: (m['uid'] ?? '').toString(),
+                    fallbackEmoji: emoji,
+                    size: 40,
                   ),
                   title: Text(
                     name,
@@ -1166,11 +1175,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               child: ElevatedButton.icon(
                 onPressed: _isExporting
                     ? null
-                    : () => _exportAsPdf(
-                          projectData,
-                          chapters,
-                          memberNamesByUid,
-                        ),
+                    : () =>
+                          _exportAsPdf(projectData, chapters, memberNamesByUid),
                 icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
                 label: const Text('ส่งออก PDF'),
                 style: ElevatedButton.styleFrom(
@@ -1189,10 +1195,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 onPressed: _isExporting
                     ? null
                     : () => _exportAsWord(
-                          projectData,
-                          chapters,
-                          memberNamesByUid,
-                        ),
+                        projectData,
+                        chapters,
+                        memberNamesByUid,
+                      ),
                 icon: const Icon(Icons.description_rounded, size: 18),
                 label: const Text('ส่งออก Word'),
                 style: ElevatedButton.styleFrom(
@@ -1234,8 +1240,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 border: Border.all(color: AppColors.border),
               ),
               child: Theme(
-                data: Theme.of(context)
-                    .copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   initiallyExpanded: true,
                   title: Text(
@@ -1258,8 +1265,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     final (thai, eng) = _splitTitle(
                       (data['title'] ?? 'หัวข้อ').toString(),
                     );
-                    final assignee =
-                        _resolveAssigneeLabel(data, memberNamesByUid);
+                    final assignee = _resolveAssigneeLabel(
+                      data,
+                      memberNamesByUid,
+                    );
                     final content = _readContent(data);
                     final isDone = data['isDone'] == true;
 
@@ -1506,8 +1515,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             return (d.data() as Map<String, dynamic>)['isDone'] == true;
           }).length;
           final remainingInChapter = totalInChapter - doneInChapter;
-          final ratio =
-              totalInChapter > 0 ? doneInChapter / totalInChapter : 0.0;
+          final ratio = totalInChapter > 0
+              ? doneInChapter / totalInChapter
+              : 0.0;
 
           final visibleTasks = chapter.tasks.where((d) {
             final isDone = (d.data() as Map<String, dynamic>)['isDone'] == true;
@@ -1528,7 +1538,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               border: Border.all(color: AppColors.border),
             ),
             child: Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              data: Theme.of(
+                context,
+              ).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 initiallyExpanded: true,
                 tilePadding: const EdgeInsets.symmetric(
@@ -1586,8 +1598,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         final (thai, eng) = _splitTitle(
                           (data['title'] ?? 'ไม่มีชื่องาน').toString(),
                         );
-                        final assignee =
-                            _resolveAssigneeLabel(data, memberNamesByUid);
+                        final assignee = _resolveAssigneeLabel(
+                          data,
+                          memberNamesByUid,
+                        );
                         final (statusColor, statusText) = _dueStatus(data);
 
                         return Container(
@@ -1677,14 +1691,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                               members,
                                               memberNamesByUid,
                                             ),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
                                             child: Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 3,
-                                              ),
+                                                    horizontal: 8,
+                                                    vertical: 3,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: Colors.white,
                                                 borderRadius:
@@ -1720,14 +1735,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                             taskId: doc.id,
                                             onTap: () =>
                                                 showProjectCommentsSheet(
-                                              context,
-                                              projectId: widget.projectGroup.id,
-                                              taskId: doc.id,
-                                              taskTitle: thai,
-                                              currentUserRole: widget.isAdvisor
-                                                  ? 'teacher'
-                                                  : 'student',
-                                            ),
+                                                  context,
+                                                  projectId:
+                                                      widget.projectGroup.id,
+                                                  taskId: doc.id,
+                                                  taskTitle: thai,
+                                                  currentUserRole:
+                                                      widget.isAdvisor
+                                                      ? 'teacher'
+                                                      : 'student',
+                                                ),
                                           ),
                                         ],
                                       ),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 import 'package:project_in_my_pocket_beta_ver1/services/notification_service.dart';
 
+import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 
 class StudentProjectChatScreen extends StatefulWidget {
   final String projectId;
@@ -54,13 +55,13 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
         .doc(widget.projectId)
         .collection('messages')
         .add({
-      'text': messageText,
-      'createdAt': Timestamp.now(),
-      'senderId': _currentUser.uid,
-      'senderName': senderName,
-      'senderRole': userData['role'] ?? 'student',
-      'senderEmoji': userData['avatarEmoji'] ?? '🧑‍💻',
-    });
+          'text': messageText,
+          'createdAt': Timestamp.now(),
+          'senderId': _currentUser.uid,
+          'senderName': senderName,
+          'senderRole': userData['role'] ?? 'student',
+          'senderEmoji': userData['avatarEmoji'] ?? '🧑‍💻',
+        });
 
     // ดึงรายชื่อสมาชิกในโครงงานเพื่อยิงแจ้งเตือน (ตัดตัวคนส่งออก)
     final projectDoc = await FirebaseFirestore.instance
@@ -172,7 +173,8 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
                                   children: [
                                     TextSpan(
                                       text:
-                                          messageData['senderName'] ?? 'Unknown',
+                                          messageData['senderName'] ??
+                                          'Unknown',
                                     ),
                                     WidgetSpan(
                                       child: _buildRoleBadge(
@@ -187,8 +189,9 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
                             Text(
                               messageData['text'] ?? '',
                               style: TextStyle(
-                                color:
-                                    isMe ? Colors.white : AppColors.textPrimary,
+                                color: isMe
+                                    ? Colors.white
+                                    : AppColors.textPrimary,
                                 fontSize: 14.5,
                               ),
                             ),
@@ -211,8 +214,9 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
                                   borderRadius: bubbleRadius,
                                   boxShadow: [
                                     BoxShadow(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.2),
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.2,
+                                      ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
@@ -239,12 +243,14 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
                                         horizontal: 14,
                                       ),
                                       decoration: BoxDecoration(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.78),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.78,
+                                        ),
                                         borderRadius: bubbleRadius,
                                         border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.9),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.9,
+                                          ),
                                         ),
                                       ),
                                       child: bubbleContent,
@@ -263,13 +269,15 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
                               : Row(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: Colors.white
-                                          .withValues(alpha: 0.85),
-                                      child: Text(
-                                        messageData['senderEmoji'] ?? '👤',
-                                        style: const TextStyle(fontSize: 16),
+                                    LiveUserAvatar(
+                                      uid: (messageData['senderId'] ?? '')
+                                          .toString(),
+                                      fallbackEmoji:
+                                          (messageData['senderEmoji'] ?? '👤')
+                                              .toString(),
+                                      size: 32,
+                                      backgroundColor: Colors.white.withValues(
+                                        alpha: 0.85,
                                       ),
                                     ),
                                     const SizedBox(width: 8),
