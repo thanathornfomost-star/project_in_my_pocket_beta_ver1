@@ -50,6 +50,7 @@ dependencies:
   image_picker: ^1.2.4
   pdfrx: ^3.9.1
   webview_flutter: ^4.14.1
+  webview_flutter_web: ^0.2.3+4
   url_launcher: ^6.3.3
 dev_dependencies:
   flutter_test:

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -37,7 +38,7 @@ class _ReportViewerScreenState extends State<ReportViewerScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.report.kind == ReportKind.web) {
+    if (widget.report.kind == ReportKind.web || kIsWeb) {
       final uri = _reportUri;
       if (uri == null) {
         _isLoading = false;
@@ -55,6 +56,13 @@ class _ReportViewerScreenState extends State<ReportViewerScreen> {
   Future<void> _loadWebPage(Uri uri) async {
     final controller = _webController!;
     try {
+      if (kIsWeb) {
+        await controller.loadRequest(uri);
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        return;
+      }
+
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setNavigationDelegate(
         NavigationDelegate(
@@ -245,7 +253,7 @@ class _ReportViewerScreenState extends State<ReportViewerScreen> {
       return _buildLoadError();
     }
 
-    if (widget.report.kind == ReportKind.pdf) {
+    if (widget.report.kind == ReportKind.pdf && !kIsWeb) {
       return Stack(
         children: [
           PdfViewer.uri(

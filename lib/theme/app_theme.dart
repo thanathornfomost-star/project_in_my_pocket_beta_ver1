@@ -176,17 +176,16 @@ class _AnimatedSkyBackgroundState extends State<AnimatedSkyBackground>
 
   Widget _blob(Color color, double size, Alignment from, Alignment to) {
     return AlignTransition(
-      alignment: AlignmentTween(begin: from, end: to).animate(
-        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-      ),
+      alignment: AlignmentTween(
+        begin: from,
+        end: to,
+      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut)),
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color, color.withValues(alpha: 0)],
-          ),
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
         ),
       ),
     );
@@ -305,11 +304,7 @@ class GlassTile extends StatelessWidget {
         ? inner
         : Material(
             type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: onTap,
-              child: inner,
-            ),
+            child: InkWell(borderRadius: radius, onTap: onTap, child: inner),
           );
 
     return Container(
@@ -349,8 +344,9 @@ PreferredSizeWidget buildGlassAppBar({
   return AppBar(
     title: title,
     actions: actions,
-    leading: leading,
-    automaticallyImplyLeading: automaticallyImplyLeading,
+    leading:
+        leading ?? (automaticallyImplyLeading ? const AppBackButton() : null),
+    automaticallyImplyLeading: false,
     centerTitle: centerTitle,
     backgroundColor: Colors.white.withValues(alpha: 0.84),
     elevation: 0,
@@ -363,6 +359,19 @@ PreferredSizeWidget buildGlassAppBar({
     ),
     bottom: bottom,
   );
+}
+
+class AppBackButton extends StatelessWidget {
+  const AppBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (ModalRoute.of(context)?.canPop != true) {
+      return const SizedBox.shrink();
+    }
+
+    return BackButton(onPressed: () => Navigator.of(context).pop());
+  }
 }
 
 /// Duolingo-style top progress bar for multi-step registration wizard.
@@ -442,8 +451,8 @@ void showAppSnackBar(
   final bgColor = isError
       ? AppColors.danger
       : isSuccess
-          ? AppColors.success
-          : AppColors.textPrimary;
+      ? AppColors.success
+      : AppColors.textPrimary;
 
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

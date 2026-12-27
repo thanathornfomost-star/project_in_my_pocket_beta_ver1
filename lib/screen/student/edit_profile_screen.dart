@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -29,6 +30,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
+        automaticallyImplyLeading: false,
         title: const Text('แก้ไขข้อมูลส่วนตัว'),
         centerTitle: true,
       ),
