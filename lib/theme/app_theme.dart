@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 
 /// Unified Sky-Blue & Glassmorphism palette matching the latest v2 screens.
 class AppColors {
@@ -44,6 +45,16 @@ class AppTheme {
         surface: AppColors.surface,
         error: AppColors.danger,
         brightness: Brightness.light,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: SmoothPageTransitionsBuilder(),
+          TargetPlatform.iOS: SmoothPageTransitionsBuilder(),
+          TargetPlatform.linux: SmoothPageTransitionsBuilder(),
+          TargetPlatform.macOS: SmoothPageTransitionsBuilder(),
+          TargetPlatform.windows: SmoothPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: SmoothPageTransitionsBuilder(),
+        },
       ),
     );
 
