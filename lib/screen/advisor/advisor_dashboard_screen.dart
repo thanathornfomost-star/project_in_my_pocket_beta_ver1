@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_chat_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_profile_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/group_detail_screen.dart';
+import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart'
+  as canonical;
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 import 'package:project_in_my_pocket_beta_ver1/util/page_transition.dart';
 import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
@@ -41,7 +43,15 @@ class _AdvisorDashboardScreenState extends State<AdvisorDashboardScreen> {
   void _navigateToProjectDetails(ProjectGroup group) {
     Navigator.push(
       context,
-      smoothPageRoute(GroupDetailScreen(projectGroup: group)),
+      smoothPageRoute(
+        GroupDetailScreen(
+          projectGroup: canonical.ProjectGroup(
+            id: group.id,
+            name: group.name,
+            status: group.status,
+          ),
+        ),
+      ),
     );
   }
 
