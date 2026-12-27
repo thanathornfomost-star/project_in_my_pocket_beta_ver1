@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/services/notification_service.dart';
+
 import 'package:project_in_my_pocket_beta_ver1/widgets/user_avatar.dart';
 
 class StudentProjectChatScreen extends StatefulWidget {
@@ -31,7 +33,7 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
     super.dispose();
   }
 
-  void _sendMessage() async {
+    void _sendMessage() async {
     if (_messageController.text.trim().isEmpty || _currentUser == null) {
       return;
     }
@@ -45,6 +47,7 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
     if (userData == null) return;
 
     final messageText = _messageController.text.trim();
+    final senderName = userData['name'] ?? 'ผู้ใช้ไม่มีชื่อ';
     _messageController.clear();
 
     await FirebaseFirestore.instance
@@ -55,11 +58,29 @@ class _StudentProjectChatScreenState extends State<StudentProjectChatScreen> {
           'text': messageText,
           'createdAt': Timestamp.now(),
           'senderId': _currentUser.uid,
-          'senderName': userData['name'] ?? 'ผู้ใช้ไม่มีชื่อ',
+          'senderName': senderName,
           'senderRole': userData['role'] ?? 'student',
           'senderEmoji': userData['avatarEmoji'] ?? '🧑‍💻',
         });
+
+    // ดึงรายชื่อสมาชิกในโครงงานเพื่อยิงแจ้งเตือน (ตัดตัวคนส่งออก)
+    final projectDoc = await FirebaseFirestore.instance
+        .collection('Events')
+        .doc(widget.projectId)
+        .get();
+    final List<dynamic> rawMemberUids = projectDoc.data()?['memberUids'] ?? [];
+    final receiverUids = rawMemberUids
+        .map((e) => e.toString())
+        .where((uid) => uid != _currentUser.uid)
+        .toList();
+
+    await NotificationService.sendChatNotification(
+      receiverUids: receiverUids,
+      title: '${widget.projectName} • $senderName',
+      message: messageText,
+    );
   }
+
 
   Widget _buildRoleBadge(String role) {
     if (role == 'teacher') {

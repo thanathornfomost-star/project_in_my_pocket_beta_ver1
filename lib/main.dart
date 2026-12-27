@@ -2,13 +2,20 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/splash_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  OneSignal.Debug.setLogLevel(OSLogLevel.verbose);
+OneSignal.initialize("97bd74bc-2fba-40b1-8c88-8f6bba9ad7fd");
+
+// ขออนุญาตแจ้งเตือน (จำเป็นสำหรับ Android 13 ขึ้นไป)
+OneSignal.Notifications.requestPermission(true);
   runApp(const MyApp());
 }
+
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});

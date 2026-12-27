@@ -100,6 +100,7 @@ class _LoginScreenState extends State<LoginScreen>
         title: const Text('รีเซ็ตรหัสผ่าน'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('กรอกอีเมลที่ใช้สมัคร เพื่อรับลิงก์ตั้งรหัสผ่านใหม่'),
             const SizedBox(height: 16),
@@ -126,10 +127,15 @@ class _LoginScreenState extends State<LoginScreen>
       ),
     );
 
+    // ตรวจสอบการกดยืนยันก่อนค่อยดึงค่าและ dispose
+    if (confirmed != true) {
+      resetController.dispose();
+      return;
+    }
+
     final email = resetController.text.trim();
     resetController.dispose();
 
-    if (confirmed != true) return;
     if (email.isEmpty) {
       if (mounted) {
         showAppSnackBar(context, 'กรุณากรอกอีเมล', isError: true);
@@ -137,17 +143,35 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
 
+    if (mounted) setState(() => _isLoading = true);
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'ส่งลิงก์รีเซ็ตรหัสผ่านไปยัง $email แล้ว',
+        'ส่งลิงก์รีเซ็ตรหัสผ่านไปยัง $email แล้ว (กรุณาเช็กใน Spam ด้วย)',
         isSuccess: true,
       );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      String message = 'ไม่สามารถส่งอีเมลรีเซ็ตได้: ${e.message}';
+      if (e.code == 'invalid-email') {
+        message = 'รูปแบบอีเมลไม่ถูกต้อง';
+      } else if (e.code == 'user-not-found') {
+        message = 'ไม่พบอีเมลนี้ในระบบ';
+      } else if (e.code == 'too-many-requests') {
+        message = 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่';
+      }
+      showAppSnackBar(context, message, isError: true);
     } catch (e) {
       if (!mounted) return;
-      showAppSnackBar(context, 'ไม่สามารถส่งอีเมลรีเซ็ตได้: $e', isError: true);
+      showAppSnackBar(
+        context,
+        'ไม่สามารถส่งอีเมลรีเซ็ตได้: $e',
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

@@ -52,6 +52,8 @@ dependencies:
   webview_flutter: ^4.14.1
   webview_flutter_web: ^0.2.3+4
   url_launcher: ^6.3.3
+  onesignal_flutter: ^5.9.1
+  http: ^1.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

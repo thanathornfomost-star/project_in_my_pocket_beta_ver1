@@ -5,6 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/advisor/advisor_dashboard_screen.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
+import 'package:project_in_my_pocket_beta_ver1/services/notification_service.dart';
+
 
 class AdvisorProjectChatScreen extends StatefulWidget {
   final ProjectGroup projectGroup;
@@ -26,7 +28,7 @@ class _AdvisorProjectChatScreenState extends State<AdvisorProjectChatScreen> {
     super.dispose();
   }
 
-  void _sendMessage() async {
+   void _sendMessage() async {
     if (_messageController.text.trim().isEmpty || _currentUser == null) {
       return;
     }
@@ -40,6 +42,7 @@ class _AdvisorProjectChatScreenState extends State<AdvisorProjectChatScreen> {
     if (userData == null) return;
 
     final messageText = _messageController.text.trim();
+    final senderName = userData['name'] ?? 'ผู้ใช้ไม่มีชื่อ';
     _messageController.clear();
 
     await FirebaseFirestore.instance
@@ -50,10 +53,27 @@ class _AdvisorProjectChatScreenState extends State<AdvisorProjectChatScreen> {
       'text': messageText,
       'createdAt': Timestamp.now(),
       'senderId': _currentUser.uid,
-      'senderName': userData['name'] ?? 'ผู้ใช้ไม่มีชื่อ',
+      'senderName': senderName,
       'senderRole': userData['role'] ?? 'teacher',
       'senderEmoji': userData['avatarEmoji'] ?? '🧑‍🏫',
     });
+
+    // ดึงรายชื่อสมาชิกในโครงงานเพื่อยิงแจ้งเตือน (ตัดตัวคนส่งออก)
+    final projectDoc = await FirebaseFirestore.instance
+        .collection('Events')
+        .doc(widget.projectGroup.id)
+        .get();
+    final List<dynamic> rawMemberUids = projectDoc.data()?['memberUids'] ?? [];
+    final receiverUids = rawMemberUids
+        .map((e) => e.toString())
+        .where((uid) => uid != _currentUser.uid)
+        .toList();
+
+    await NotificationService.sendChatNotification(
+      receiverUids: receiverUids,
+      title: '${widget.projectGroup.name} • $senderName (ที่ปรึกษา)',
+      message: messageText,
+    );
   }
 
   Widget _buildRoleBadge(String role) {
