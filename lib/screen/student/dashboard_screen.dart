@@ -22,6 +22,9 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _activeNavIndex = 0;
   String? _activeProjectId;
+  final Set<String> _shownApptAlertForProjects = {};
+  DateTime? _jumpToApptDate;
+  int _jumpToken = 0;
   Stream<DocumentSnapshot>? _userStream;
   Stream<QuerySnapshot>? _projectsStream;
 
@@ -45,6 +48,292 @@ class _DashboardScreenState extends State<DashboardScreen> {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final random = Random();
     return 'PJM-${String.fromCharCodes(Iterable.generate(6, (_) => chars.codeUnitAt(random.nextInt(chars.length))))}';
+  }
+
+  Future<void> _checkAndShowAppointmentAlert(
+    String projectId,
+    String projectName,
+  ) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('Events')
+          .doc(projectId)
+          .collection('appointments')
+          .get();
+
+      if (!mounted || snap.docs.isEmpty) return;
+
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final upcoming = <Map<String, dynamic>>[];
+
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final ts = data['date'] as Timestamp?;
+        if (ts == null) continue;
+        final dt = ts.toDate();
+        final day = DateTime(dt.year, dt.month, dt.day);
+        if (!day.isBefore(today)) {
+          upcoming.add({...data, '_dateTime': dt, '_day': day});
+        }
+      }
+
+      if (upcoming.isEmpty || !mounted) return;
+      upcoming.sort(
+        (a, b) =>
+            (a['_dateTime'] as DateTime).compareTo(b['_dateTime'] as DateTime),
+      );
+
+      const months = [
+        'มกราคม',
+        'กุมภาพันธ์',
+        'มีนาคม',
+        'เมษายน',
+        'พฤษภาคม',
+        'มิถุนายน',
+        'กรกฎาคม',
+        'สิงหาคม',
+        'กันยายน',
+        'ตุลาคม',
+        'พฤศจิกายน',
+        'ธันวาคม',
+      ];
+
+      String formatFullDate(DateTime d) =>
+          '${d.day} ${months[d.month - 1]} ${d.year + 543}';
+
+      String formatTime(DateTime d) =>
+          '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} น.';
+
+      String countdownLabel(DateTime day) {
+        final diff = day.difference(today).inDays;
+        if (diff == 0) return 'วันนี้!';
+        if (diff == 1) return 'พรุ่งนี้';
+        return 'อีก $diff วัน';
+      }
+
+      final firstDt = upcoming.first['_dateTime'] as DateTime;
+
+      await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFFDC2626),
+                        Color(0xFFEF4444),
+                        Color(0xFFF97316),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.notifications_active_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'แจ้งเตือนนัดหมายอาจารย์',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'กลุ่ม: $projectName • มี ${upcoming.length} นัดที่กำลังจะมาถึง',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                    itemCount: upcoming.length,
+                    itemBuilder: (context, index) {
+                      final appt = upcoming[index];
+                      final dt = appt['_dateTime'] as DateTime;
+                      final day = appt['_day'] as DateTime;
+                      final title = (appt['title'] ?? 'นัดหมายอาจารย์')
+                          .toString();
+                      final note = (appt['note'] ?? '').toString().trim();
+                      final teacherName =
+                          (appt['createdByName'] ?? 'อาจารย์ที่ปรึกษา')
+                              .toString();
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: const Color(
+                              0xFFEF4444,
+                            ).withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 4,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDC2626),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF7F1D1D),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFDC2626),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          countdownLabel(day),
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '📅 ${formatFullDate(dt)} เวลา ${formatTime(dt)}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFFB91C1C),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    note.isNotEmpty
+                                        ? '$teacherName • $note'
+                                        : teacherName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text('รับทราบ'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(dialogContext);
+                            if (mounted) {
+                              setState(() {
+                                _activeNavIndex = 0;
+                                _jumpToApptDate = firstDt;
+                                _jumpToken++;
+                              });
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFDC2626),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_month_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('ดูบนปฏิทิน'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (_) {
+      // เงียบไว้หากยังไม่มีสิทธิ์หรือโหลดไม่สำเร็จ
+    }
   }
 
   Widget _buildPageForIndex(
@@ -157,6 +446,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               activeProject = activeProjectDoc.data() as Map<String, dynamic>;
               activeProject['id'] = activeProjectDoc.id;
+              final pid = activeProjectDoc.id;
+              final pname = (activeProject['name_th'] ?? 'โครงงานของคุณ')
+                  .toString();
+              if (!_shownApptAlertForProjects.contains(pid)) {
+                _shownApptAlertForProjects.add(pid);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _checkAndShowAppointmentAlert(pid, pname);
+                });
+              }
             } else {
               _activeProjectId = null;
             }
@@ -442,6 +740,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 24),
+          _ProjectDeadlineCalendar(
+            projectId: activeProject['id'] as String,
+            focusDate: _jumpToApptDate,
+            focusToken: _jumpToken,
+            onOpenTaskBoard: () => setState(() => _activeNavIndex = 2),
           ),
           const SizedBox(height: 24),
           _buildTeamMembersSection(activeProject),
@@ -1852,38 +2157,160 @@ class _CreateProjectFlashcardSheetState
                         ? 'ตรวจสอบวันเริ่มและวันสิ้นสุด'
                         : 'โครงงาน: ${_ctrlTh.text.trim()}',
                     tint: const Color(0xFFFEF3C7),
-                    child: InkWell(
-                      onTap: _pickDateRange,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          onTap: _pickDateRange,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF2563EB)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _dateRange == null
-                                  ? 'แตะเพื่อเลือกช่วงเวลา...'
-                                  : '${_dateRange!.start.day}/${_dateRange!.start.month}/${_dateRange!.start.year} - ${_dateRange!.end.day}/${_dateRange!.end.month}/${_dateRange!.end.year}',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFF2563EB),
                               ),
                             ),
-                            const Icon(
-                              Icons.date_range_rounded,
-                              color: Color(0xFF2563EB),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _dateRange == null
+                                      ? 'แตะเพื่อเลือกช่วงเวลา...'
+                                      : '${_dateRange!.start.day}/${_dateRange!.start.month}/${_dateRange!.start.year + 543} - ${_dateRange!.end.day}/${_dateRange!.end.month}/${_dateRange!.end.year + 543}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.date_range_rounded,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                        if (_dateRange != null) ...[
+                          const SizedBox(height: 12),
+                          Builder(
+                            builder: (context) {
+                              final now = DateTime.now();
+                              final today = DateTime(
+                                now.year,
+                                now.month,
+                                now.day,
+                              );
+                              final startDay = DateTime(
+                                _dateRange!.start.year,
+                                _dateRange!.start.month,
+                                _dateRange!.start.day,
+                              );
+                              final endDay = DateTime(
+                                _dateRange!.end.year,
+                                _dateRange!.end.month,
+                                _dateRange!.end.day,
+                              );
+                              final totalDays =
+                                  endDay.difference(startDay).inDays + 1;
+                              final daysLeft = endDay.difference(today).inDays;
+
+                              final Color badgeColor;
+                              final IconData badgeIcon;
+                              final String mainText;
+                              String subText =
+                                  'ระยะเวลาทำโครงงานทั้งหมด $totalDays วัน';
+
+                              if (daysLeft < 0) {
+                                badgeColor = const Color(0xFFDC2626);
+                                badgeIcon = Icons.warning_amber_rounded;
+                                mainText =
+                                    'เลยกำหนดไปแล้ว ${daysLeft.abs()} วัน';
+                              } else if (daysLeft == 0) {
+                                badgeColor = const Color(0xFFD97706);
+                                badgeIcon = Icons.alarm_rounded;
+                                mainText = 'ครบกำหนดส่งวันนี้!';
+                              } else {
+                                badgeColor = daysLeft <= 14
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF059669);
+                                badgeIcon = Icons.hourglass_bottom_rounded;
+                                mainText = 'เหลือเวลาอีก $daysLeft วัน';
+                                if (daysLeft >= 7) {
+                                  final weeks = daysLeft ~/ 7;
+                                  final remDays = daysLeft % 7;
+                                  final approx = remDays == 0
+                                      ? '$weeks สัปดาห์'
+                                      : '$weeks สัปดาห์ $remDays วัน';
+                                  subText =
+                                      'ประมาณ $approx • รวมระยะเวลาทั้งหมด $totalDays วัน';
+                                }
+                              }
+
+                              return Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: badgeColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: badgeColor.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: badgeColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        badgeIcon,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            mainText,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                              color: badgeColor,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            subText,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xFF475569),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   _buildFlashcard(
@@ -2101,6 +2528,1518 @@ class _CreateProjectFlashcardSheetState
           const Spacer(),
           child,
         ],
+      ),
+    );
+  }
+}
+
+// =========================================================================
+// ปฏิทินเดดไลน์โครงงาน + นัดหมายอาจารย์ (ไฮไลต์สีแดงอัตโนมัติ)
+// =========================================================================
+class _ProjectDeadlineCalendar extends StatefulWidget {
+  const _ProjectDeadlineCalendar({
+    required this.projectId,
+    required this.onOpenTaskBoard,
+    this.focusDate,
+    this.focusToken = 0,
+  });
+
+  final String projectId;
+  final VoidCallback onOpenTaskBoard;
+  final DateTime? focusDate;
+  final int focusToken;
+
+  @override
+  State<_ProjectDeadlineCalendar> createState() =>
+      _ProjectDeadlineCalendarState();
+}
+
+class _ProjectDeadlineCalendarState extends State<_ProjectDeadlineCalendar> {
+  static const List<String> _thaiMonths = [
+    'มกราคม',
+    'กุมภาพันธ์',
+    'มีนาคม',
+    'เมษายน',
+    'พฤษภาคม',
+    'มิถุนายน',
+    'กรกฎาคม',
+    'สิงหาคม',
+    'กันยายน',
+    'ตุลาคม',
+    'พฤศจิกายน',
+    'ธันวาคม',
+  ];
+
+  static const List<String> _thaiWeekdays = [
+    'อา',
+    'จ',
+    'อ',
+    'พ',
+    'พฤ',
+    'ศ',
+    'ส',
+  ];
+
+  late DateTime _focusedMonth;
+  DateTime? _selectedDay;
+  late Stream<QuerySnapshot> _tasksStream;
+  late Stream<QuerySnapshot> _appointmentsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    final target = widget.focusDate ?? DateTime.now();
+    _focusedMonth = DateTime(target.year, target.month);
+    _selectedDay = DateTime(target.year, target.month, target.day);
+    _initStreams();
+  }
+
+  void _initStreams() {
+    final base = FirebaseFirestore.instance
+        .collection('Events')
+        .doc(widget.projectId);
+    _tasksStream = base.collection('tasks').snapshots();
+    _appointmentsStream = base.collection('appointments').snapshots();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProjectDeadlineCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) {
+      _initStreams();
+    }
+    if (widget.focusDate != null && widget.focusToken != oldWidget.focusToken) {
+      final d = widget.focusDate!;
+      setState(() {
+        _focusedMonth = DateTime(d.year, d.month);
+        _selectedDay = DateTime(d.year, d.month, d.day);
+      });
+    }
+  }
+
+  DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool _isSameDay(DateTime? a, DateTime? b) {
+    if (a == null || b == null) return false;
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  Color _statusColor(
+    Map<String, dynamic> task,
+    DateTime dueDay,
+    DateTime today,
+  ) {
+    final isDone = task['isDone'] == true;
+    if (isDone) return const Color(0xFF10B981); // เขียว: เสร็จแล้ว
+    if (dueDay.isBefore(today)) return const Color(0xFFEF4444); // แดง: เลยกำหนด
+    return const Color(0xFF3B82F6); // ฟ้า: รอทำ
+  }
+
+  String _statusLabel(
+    Map<String, dynamic> task,
+    DateTime dueDay,
+    DateTime today,
+  ) {
+    final isDone = task['isDone'] == true;
+    if (isDone) return 'เสร็จแล้ว';
+    if (dueDay.isBefore(today)) return 'เลยกำหนด';
+    return 'รอทำ';
+  }
+
+  IconData _taskIcon(String title) {
+    final t = title.toLowerCase();
+    if (t.contains('บท') ||
+        t.contains('เล่ม') ||
+        t.contains('รายงาน') ||
+        t.contains('เอกสาร') ||
+        t.contains('สรุป') ||
+        t.contains('เขียน')) {
+      return Icons.description_rounded;
+    }
+    if (t.contains('นำเสนอ') ||
+        t.contains('สไลด์') ||
+        t.contains('ppt') ||
+        t.contains('slide') ||
+        t.contains('poster') ||
+        t.contains('โปสเตอร์')) {
+      return Icons.slideshow_rounded;
+    }
+    if (t.contains('โค้ด') ||
+        t.contains('ระบบ') ||
+        t.contains('เว็บ') ||
+        t.contains('แอป') ||
+        t.contains('โปรแกรม') ||
+        t.contains('app') ||
+        t.contains('code')) {
+      return Icons.code_rounded;
+    }
+    if (t.contains('ทดลอง') ||
+        t.contains('วิจัย') ||
+        t.contains('ทดสอบ') ||
+        t.contains('ผล') ||
+        t.contains('แบบสอบถาม') ||
+        t.contains('ข้อมูล')) {
+      return Icons.science_rounded;
+    }
+    if (t.contains('ออกแบบ') ||
+        t.contains('ดีไซน์') ||
+        t.contains('วาด') ||
+        t.contains('ภาพ') ||
+        t.contains('โลโก้')) {
+      return Icons.palette_rounded;
+    }
+    if (t.contains('ค้นคว้า') ||
+        t.contains('หาข้อมูล') ||
+        t.contains('อ้างอิง') ||
+        t.contains('ทฤษฎี')) {
+      return Icons.menu_book_rounded;
+    }
+    if (t.contains('ประชุม') || t.contains('นัด') || t.contains('คุย')) {
+      return Icons.groups_rounded;
+    }
+    return Icons.assignment_rounded;
+  }
+
+  String _thaiShortDate(DateTime d) {
+    const shortMonths = [
+      'ม.ค.',
+      'ก.พ.',
+      'มี.ค.',
+      'เม.ย.',
+      'พ.ค.',
+      'มิ.ย.',
+      'ก.ค.',
+      'ส.ค.',
+      'ก.ย.',
+      'ต.ค.',
+      'พ.ย.',
+      'ธ.ค.',
+    ];
+    return '${d.day} ${shortMonths[d.month - 1]} ${d.year + 543}';
+  }
+
+  String _formatTime(DateTime d) {
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    return '$hh:$mm น.';
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + delta);
+      _selectedDay = null;
+    });
+  }
+
+  Widget _buildCellAvatarVisual(
+    List<Map<String, dynamic>> dayTasks,
+    List<Map<String, dynamic>> dayAppts,
+    DateTime cellDate,
+    DateTime today,
+    bool isHighlightedRed,
+    bool isSelected,
+  ) {
+    if (dayAppts.isNotEmpty) {
+      final appt = dayAppts.first;
+      final uid = (appt['createdByUid'] ?? '').toString();
+      final emoji = (appt['createdByEmoji'] ?? '🧑‍🏫').toString();
+
+      return SizedBox(
+        width: 34,
+        height: 32,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            LiveUserAvatar(
+              uid: uid,
+              fallbackEmoji: emoji,
+              size: 28,
+              backgroundColor: Colors.white,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 17,
+                height: 17,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color(0xFFDC2626),
+                    width: 1.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.event_available_rounded,
+                  size: 10,
+                  color: Color(0xFFDC2626),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final firstTask = dayTasks.first;
+    final firstTitle = (firstTask['title'] ?? '').toString();
+    final firstColor = _statusColor(firstTask, cellDate, today);
+
+    if (dayTasks.length == 1) {
+      final assignee = firstTask['assignedTo'] as Map<String, dynamic>?;
+      final uid = (assignee?['uid'] ?? '').toString();
+      final emoji = (assignee?['emoji'] ?? '🧑‍💻').toString();
+
+      return SizedBox(
+        width: 34,
+        height: 32,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            LiveUserAvatar(
+              uid: uid,
+              fallbackEmoji: emoji,
+              size: 28,
+              backgroundColor: Colors.white,
+              border: Border.all(
+                color: isSelected ? Colors.white : firstColor,
+                width: 2,
+              ),
+            ),
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: isSelected ? Colors.white : firstColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected ? AppColors.primary : Colors.white,
+                    width: 1.5,
+                  ),
+                ),
+                child: Icon(
+                  _taskIcon(firstTitle),
+                  size: 9.5,
+                  color: isSelected ? firstColor : Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final visible = dayTasks.take(2).toList();
+    final extraCount = dayTasks.length - visible.length;
+    const double avatarSize = 22;
+    const double overlap = 13;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: avatarSize + overlap,
+          height: avatarSize + 2,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (int i = 0; i < visible.length; i++)
+                Positioned(
+                  left: i * overlap,
+                  child: Builder(
+                    builder: (context) {
+                      final task = visible[i];
+                      final assignee =
+                          task['assignedTo'] as Map<String, dynamic>?;
+                      final uid = (assignee?['uid'] ?? '').toString();
+                      final emoji = (assignee?['emoji'] ?? '🧑‍💻').toString();
+                      final ringColor = isSelected || isHighlightedRed
+                          ? Colors.white
+                          : _statusColor(task, cellDate, today);
+
+                      return LiveUserAvatar(
+                        uid: uid,
+                        fallbackEmoji: emoji,
+                        size: avatarSize,
+                        backgroundColor: Colors.white,
+                        border: Border.all(color: ringColor, width: 1.8),
+                      );
+                    },
+                  ),
+                ),
+              if (extraCount > 0)
+                Positioned(
+                  right: -4,
+                  bottom: -3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3.5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.white
+                          : const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected ? AppColors.primary : Colors.white,
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      '+$extraCount',
+                      style: TextStyle(
+                        fontSize: 7.5,
+                        fontWeight: FontWeight.bold,
+                        color: isSelected ? AppColors.primary : Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatPill({
+    required Color color,
+    required String label,
+    required int count,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$label $count',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _dayOnly(DateTime.now());
+    final monthTitle =
+        '${_thaiMonths[_focusedMonth.month - 1]} ${_focusedMonth.year + 543}';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: StreamBuilder<QuerySnapshot>(
+        stream: _appointmentsStream,
+        builder: (context, apptSnapshot) {
+          final Map<DateTime, List<Map<String, dynamic>>> apptsByDay = {};
+          final List<Map<String, dynamic>> monthAppts = [];
+          final List<Map<String, dynamic>> upcomingAppts = [];
+
+          if (apptSnapshot.hasData) {
+            for (final doc in apptSnapshot.data!.docs) {
+              final data = doc.data() as Map<String, dynamic>;
+              final ts = data['date'] as Timestamp?;
+              if (ts == null) continue;
+              final dt = ts.toDate();
+              final day = _dayOnly(dt);
+              final entry = {
+                ...data,
+                '_dateTime': dt,
+                '_day': day,
+                '_id': doc.id,
+              };
+              apptsByDay.putIfAbsent(day, () => []).add(entry);
+              if (day.year == _focusedMonth.year &&
+                  day.month == _focusedMonth.month) {
+                monthAppts.add(entry);
+              }
+              if (!day.isBefore(today)) {
+                upcomingAppts.add(entry);
+              }
+            }
+            monthAppts.sort(
+              (a, b) => (a['_dateTime'] as DateTime).compareTo(
+                b['_dateTime'] as DateTime,
+              ),
+            );
+            upcomingAppts.sort(
+              (a, b) => (a['_dateTime'] as DateTime).compareTo(
+                b['_dateTime'] as DateTime,
+              ),
+            );
+          }
+
+          return StreamBuilder<QuerySnapshot>(
+            stream: _tasksStream,
+            builder: (context, snapshot) {
+              final Map<DateTime, List<Map<String, dynamic>>> tasksByDay = {};
+              final List<Map<String, dynamic>> monthTasks = [];
+              int doneCount = 0;
+              int pendingCount = 0;
+              int overdueCount = 0;
+
+              if (snapshot.hasData) {
+                for (final doc in snapshot.data!.docs) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  if (data['isChapter'] == true) continue;
+                  final ts = data['dueDate'] as Timestamp?;
+                  if (ts == null) continue;
+                  final due = _dayOnly(ts.toDate());
+                  final entry = {...data, '_dueDay': due, '_id': doc.id};
+                  tasksByDay.putIfAbsent(due, () => []).add(entry);
+                  if (due.year == _focusedMonth.year &&
+                      due.month == _focusedMonth.month) {
+                    monthTasks.add(entry);
+                    if (data['isDone'] == true) {
+                      doneCount++;
+                    } else if (due.isBefore(today)) {
+                      overdueCount++;
+                    } else {
+                      pendingCount++;
+                    }
+                  }
+                }
+                monthTasks.sort(
+                  (a, b) => (a['_dueDay'] as DateTime).compareTo(
+                    b['_dueDay'] as DateTime,
+                  ),
+                );
+              }
+
+              final firstOfMonth = DateTime(
+                _focusedMonth.year,
+                _focusedMonth.month,
+                1,
+              );
+              final daysInMonth = DateTime(
+                _focusedMonth.year,
+                _focusedMonth.month + 1,
+                0,
+              ).day;
+              final leadingEmpty = firstOfMonth.weekday % 7;
+              final totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
+
+              final selectedDayAppts = _selectedDay != null
+                  ? (apptsByDay[_selectedDay!] ?? [])
+                  : <Map<String, dynamic>>[];
+              final selectedDayTasks = _selectedDay != null
+                  ? (tasksByDay[_selectedDay!] ?? [])
+                  : <Map<String, dynamic>>[];
+
+              final hasSelectedEvents =
+                  selectedDayAppts.isNotEmpty || selectedDayTasks.isNotEmpty;
+              final displayAppts = hasSelectedEvents
+                  ? selectedDayAppts
+                  : monthAppts;
+              final displayTasks = hasSelectedEvents
+                  ? selectedDayTasks
+                  : monthTasks;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Text('📅', style: TextStyle(fontSize: 20)),
+                          SizedBox(width: 8),
+                          Text(
+                            'ปฏิทินเดดไลน์ & นัดหมาย',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: monthAppts.isNotEmpty
+                              ? const Color(0xFFFEE2E2)
+                              : const Color(0xFFDBEAFE),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          monthAppts.isNotEmpty
+                              ? 'นัดครู ${monthAppts.length} • งาน ${monthTasks.length}'
+                              : '${monthTasks.length} งานเดือนนี้',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: monthAppts.isNotEmpty
+                                ? const Color(0xFFDC2626)
+                                : const Color(0xFF1D4ED8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // การ์ดปฏิทินหลัก
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(
+                            0xFF38BDF8,
+                          ).withValues(alpha: 0.14),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        // แถบหัวเดือนแบบ Gradient
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0xFF0EA5E9),
+                                Color(0xFF3B82F6),
+                                Color(0xFF6366F1),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              InkWell(
+                                onTap: () => _changeMonth(-1),
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    color: Colors.white,
+                                    size: 24,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      monthTitle,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'ช่องสีแดง = นัดหมายจากอาจารย์ที่ปรึกษา',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.9,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () => _changeMonth(1),
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Colors.white,
+                                    size: 24,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
+                          child: Column(
+                            children: [
+                              // แถบแสดงวันเดือนปีของนัดหมายอาจารย์ที่กำลังจะถึง (ไม่ต้องเลื่อนหาเอง!)
+                              if (upcomingAppts.isNotEmpty) ...[
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF2F2),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: const Color(
+                                        0xFFEF4444,
+                                      ).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.notifications_active_rounded,
+                                            size: 16,
+                                            color: Color(0xFFDC2626),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'นัดหมายที่กำลังจะถึง (${upcomingAppts.length}) • แตะเพื่อกระโดดไปวันนั้น',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF991B1B),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      ...upcomingAppts.take(3).map((appt) {
+                                        final dt =
+                                            appt['_dateTime'] as DateTime;
+                                        final day = appt['_day'] as DateTime;
+                                        final diff = day
+                                            .difference(today)
+                                            .inDays;
+                                        final badge = diff == 0
+                                            ? 'วันนี้!'
+                                            : diff == 1
+                                            ? 'พรุ่งนี้'
+                                            : 'อีก $diff วัน';
+                                        final title =
+                                            (appt['title'] ?? 'นัดหมายอาจารย์')
+                                                .toString();
+                                        final fullDate =
+                                            '${dt.day} ${_thaiMonths[dt.month - 1]} ${dt.year + 543}';
+
+                                        return InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          onTap: () => setState(() {
+                                            _focusedMonth = DateTime(
+                                              dt.year,
+                                              dt.month,
+                                            );
+                                            _selectedDay = day;
+                                          }),
+                                          child: Container(
+                                            margin: const EdgeInsets.only(
+                                              bottom: 6,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 7,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: const Color(0xFFFCA5A5),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.event_available_rounded,
+                                                  size: 16,
+                                                  color: Color(0xFFDC2626),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        title,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 12.5,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          color: Color(
+                                                            0xFF7F1D1D,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        '$fullDate • ${_formatTime(dt)}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: Color(
+                                                            0xFFDC2626,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 7,
+                                                        vertical: 3,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0xFFDC2626,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          20,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    badge,
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      }),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              // สรุปสถานะงาน + นัดครู
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 6,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  _buildStatPill(
+                                    color: const Color(0xFFDC2626),
+                                    label: 'นัดครู',
+                                    count: monthAppts.length,
+                                  ),
+                                  _buildStatPill(
+                                    color: const Color(0xFF10B981),
+                                    label: 'เสร็จ',
+                                    count: doneCount,
+                                  ),
+                                  _buildStatPill(
+                                    color: const Color(0xFF3B82F6),
+                                    label: 'รอทำ',
+                                    count: pendingCount,
+                                  ),
+                                  if (overdueCount > 0)
+                                    _buildStatPill(
+                                      color: const Color(0xFFF97316),
+                                      label: 'เลยกำหนด',
+                                      count: overdueCount,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+
+                              // แถบชื่อวัน อา-ส
+                              Row(
+                                children: _thaiWeekdays
+                                    .map(
+                                      (label) => Expanded(
+                                        child: Center(
+                                          child: Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: label == 'อา'
+                                                  ? const Color(0xFFEF4444)
+                                                  : label == 'ส'
+                                                  ? const Color(0xFF8B5CF6)
+                                                  : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 8),
+
+                              // ตารางวันที่
+                              GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: totalCells,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 7,
+                                      mainAxisSpacing: 6,
+                                      crossAxisSpacing: 5,
+                                      childAspectRatio: 0.62,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final dayNum = index - leadingEmpty + 1;
+                                  if (dayNum < 1 || dayNum > daysInMonth) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final cellDate = DateTime(
+                                    _focusedMonth.year,
+                                    _focusedMonth.month,
+                                    dayNum,
+                                  );
+                                  final dayAppts = apptsByDay[cellDate] ?? [];
+                                  final dayTasks = tasksByDay[cellDate] ?? [];
+                                  final hasAppt = dayAppts.isNotEmpty;
+                                  final hasTasks = dayTasks.isNotEmpty;
+                                  final hasAnything = hasAppt || hasTasks;
+                                  final isToday = _isSameDay(cellDate, today);
+                                  final isSelected = _isSameDay(
+                                    cellDate,
+                                    _selectedDay,
+                                  );
+                                  final accentColor = hasAppt
+                                      ? const Color(0xFFDC2626)
+                                      : hasTasks
+                                      ? _statusColor(
+                                          dayTasks.first,
+                                          cellDate,
+                                          today,
+                                        )
+                                      : const Color(0xFF3B82F6);
+
+                                  final cellLabel = hasAppt
+                                      ? 'นัดครู'
+                                      : hasTasks
+                                      ? (dayTasks.first['title'] ?? '')
+                                            .toString()
+                                      : '';
+
+                                  final tooltipParts = <String>[
+                                    ...dayAppts.map((a) {
+                                      final t = (a['title'] ?? 'นัดหมาย')
+                                          .toString();
+                                      final dt = a['_dateTime'] as DateTime;
+                                      return '📌 นัดครู: $t (${_formatTime(dt)})';
+                                    }),
+                                    ...dayTasks.map((t) {
+                                      final title =
+                                          (t['title'] ?? 'ไม่มีชื่องาน')
+                                              .toString();
+                                      final a =
+                                          t['assignedTo']
+                                              as Map<String, dynamic>?;
+                                      final name = (a?['name'] ?? '')
+                                          .toString()
+                                          .trim();
+                                      return name.isNotEmpty
+                                          ? '• $title ($name)'
+                                          : '• $title';
+                                    }),
+                                  ];
+                                  final tooltipMessage = tooltipParts.join(
+                                    '\n',
+                                  );
+
+                                  final cellContent = GestureDetector(
+                                    onTap: () =>
+                                        setState(() => _selectedDay = cellDate),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        // ไฮไลต์สีแดงเด่นชัดเมื่อมีนัดหมายจากอาจารย์!
+                                        gradient: hasAppt
+                                            ? const LinearGradient(
+                                                colors: [
+                                                  Color(0xFFDC2626),
+                                                  Color(0xFFEF4444),
+                                                ],
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                              )
+                                            : isSelected
+                                            ? const LinearGradient(
+                                                colors: [
+                                                  Color(0xFF0EA5E9),
+                                                  Color(0xFF3B82F6),
+                                                ],
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                              )
+                                            : null,
+                                        color: hasAppt || isSelected
+                                            ? null
+                                            : hasTasks
+                                            ? accentColor.withValues(
+                                                alpha: 0.08,
+                                              )
+                                            : isToday
+                                            ? const Color(0xFFF1F5F9)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(15),
+                                        border: hasAppt && isSelected
+                                            ? Border.all(
+                                                color: const Color(0xFF7F1D1D),
+                                                width: 2.2,
+                                              )
+                                            : hasAppt || isSelected
+                                            ? null
+                                            : isToday
+                                            ? Border.all(
+                                                color: AppColors.primary,
+                                                width: 1.6,
+                                              )
+                                            : hasTasks
+                                            ? Border.all(
+                                                color: accentColor.withValues(
+                                                  alpha: 0.35,
+                                                ),
+                                                width: 1.2,
+                                              )
+                                            : null,
+                                        boxShadow: hasAppt
+                                            ? [
+                                                BoxShadow(
+                                                  color: const Color(
+                                                    0xFFEF4444,
+                                                  ).withValues(alpha: 0.36),
+                                                  blurRadius: 10,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ]
+                                            : isSelected
+                                            ? [
+                                                BoxShadow(
+                                                  color: const Color(
+                                                    0xFF3B82F6,
+                                                  ).withValues(alpha: 0.32),
+                                                  blurRadius: 10,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment: hasAnything
+                                            ? MainAxisAlignment.spaceBetween
+                                            : MainAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '$dayNum',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight:
+                                                  hasAnything ||
+                                                      isSelected ||
+                                                      isToday
+                                                  ? FontWeight.bold
+                                                  : FontWeight.w500,
+                                              color: hasAppt || isSelected
+                                                  ? Colors.white
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                          if (hasAnything) ...[
+                                            _buildCellAvatarVisual(
+                                              dayTasks,
+                                              dayAppts,
+                                              cellDate,
+                                              today,
+                                              hasAppt,
+                                              isSelected,
+                                            ),
+                                            Text(
+                                              cellLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 8.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: hasAppt || isSelected
+                                                    ? Colors.white
+                                                    : const Color(0xFF334155),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+
+                                  if (tooltipMessage.isEmpty) {
+                                    return cellContent;
+                                  }
+                                  return Tooltip(
+                                    message: tooltipMessage,
+                                    preferBelow: false,
+                                    child: cellContent,
+                                  );
+                                },
+                              ),
+
+                              const Divider(
+                                height: 28,
+                                color: Color(0xFFE2E8F0),
+                              ),
+
+                              // รายการนัดหมายอาจารย์ + เดดไลน์ของวันที่เลือก
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      hasSelectedEvents && _selectedDay != null
+                                          ? 'กำหนดการวันที่ ${_thaiShortDate(_selectedDay!)}'
+                                          : 'กำหนดการเดือน$monthTitle',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (displayTasks.isNotEmpty)
+                                    GestureDetector(
+                                      onTap: widget.onOpenTaskBoard,
+                                      child: const Text(
+                                        'ดูบอร์ดงาน ›',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (displayAppts.isEmpty && displayTasks.isEmpty)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 18,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Column(
+                                    children: [
+                                      Text(
+                                        '🎉',
+                                        style: TextStyle(fontSize: 26),
+                                      ),
+                                      SizedBox(height: 4),
+                                      Text(
+                                        'ยังไม่มีเดดไลน์หรือนัดหมายในเดือนนี้',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else ...[
+                                // 1. แสดงนัดหมายอาจารย์ก่อน (กรอบสีแดงเด่นชัด)
+                                ...displayAppts.map((appt) {
+                                  final dt = appt['_dateTime'] as DateTime;
+                                  final title =
+                                      (appt['title'] ?? 'นัดหมายอาจารย์')
+                                          .toString();
+                                  final note = (appt['note'] ?? '')
+                                      .toString()
+                                      .trim();
+                                  final teacherUid =
+                                      (appt['createdByUid'] ?? '').toString();
+                                  final teacherName =
+                                      (appt['createdByName'] ??
+                                              'อาจารย์ที่ปรึกษา')
+                                          .toString();
+                                  final teacherEmoji =
+                                      (appt['createdByEmoji'] ?? '🧑‍🏫')
+                                          .toString();
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFEF2F2),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: const Color(0xFFEF4444),
+                                        width: 1.4,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(
+                                            0xFFEF4444,
+                                          ).withValues(alpha: 0.1),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 4.5,
+                                          height: 46,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFDC2626),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            LiveUserAvatar(
+                                              uid: teacherUid,
+                                              fallbackEmoji: teacherEmoji,
+                                              size: 44,
+                                              border: Border.all(
+                                                color: const Color(0xFFDC2626),
+                                                width: 2,
+                                              ),
+                                            ),
+                                            Positioned(
+                                              right: -4,
+                                              bottom: -3,
+                                              child: Container(
+                                                width: 22,
+                                                height: 22,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(
+                                                    0xFFDC2626,
+                                                  ),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 1.8,
+                                                  ),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.event_available_rounded,
+                                                  size: 12,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF7F1D1D),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                '$teacherName • ${_thaiShortDate(dt)} ${_formatTime(dt)}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: Color(0xFF991B1B),
+                                                ),
+                                              ),
+                                              if (note.isNotEmpty)
+                                                Text(
+                                                  note,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: Color(0xFF64748B),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFDC2626),
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'นัดอาจารย์',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                                // 2. รายการงานของนักเรียน
+                                ...displayTasks.map((task) {
+                                  final dueDay = task['_dueDay'] as DateTime;
+                                  final color = _statusColor(
+                                    task,
+                                    dueDay,
+                                    today,
+                                  );
+                                  final statusText = _statusLabel(
+                                    task,
+                                    dueDay,
+                                    today,
+                                  );
+                                  final title =
+                                      (task['title'] ?? 'ไม่มีชื่องาน')
+                                          .toString();
+                                  final assignee =
+                                      task['assignedTo']
+                                          as Map<String, dynamic>?;
+                                  final assigneeUid = (assignee?['uid'] ?? '')
+                                      .toString();
+                                  final assigneeName = (assignee?['name'] ?? '')
+                                      .toString()
+                                      .trim();
+                                  final assigneeEmoji =
+                                      (assignee?['emoji'] ?? '🧑‍💻')
+                                          .toString();
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: color.withValues(alpha: 0.25),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: color.withValues(alpha: 0.06),
+                                          blurRadius: 8,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: widget.onOpenTaskBoard,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 4.5,
+                                              height: 44,
+                                              decoration: BoxDecoration(
+                                                color: color,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Stack(
+                                              clipBehavior: Clip.none,
+                                              children: [
+                                                LiveUserAvatar(
+                                                  uid: assigneeUid,
+                                                  fallbackEmoji: assigneeEmoji,
+                                                  size: 44,
+                                                  border: Border.all(
+                                                    color: color,
+                                                    width: 2,
+                                                  ),
+                                                ),
+                                                Positioned(
+                                                  right: -4,
+                                                  bottom: -3,
+                                                  child: Container(
+                                                    width: 22,
+                                                    height: 22,
+                                                    decoration: BoxDecoration(
+                                                      color: color,
+                                                      shape: BoxShape.circle,
+                                                      border: Border.all(
+                                                        color: Colors.white,
+                                                        width: 1.8,
+                                                      ),
+                                                    ),
+                                                    child: Icon(
+                                                      _taskIcon(title),
+                                                      size: 12,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(width: 14),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    title,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: Color(0xFF0F172A),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    '${assigneeName.isNotEmpty ? assigneeName : 'ยังไม่ระบุผู้รับผิดชอบ'} • ${_thaiShortDate(dueDay)}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      color: Color(0xFF64748B),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: color.withValues(
+                                                  alpha: 0.14,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(20),
+                                              ),
+                                              child: Text(
+                                                statusText,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: color,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
