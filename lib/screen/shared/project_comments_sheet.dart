@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:project_in_my_pocket_beta_ver1/services/notification_service.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 
 /// เปิดหน้าคอมเมนต์แบบ Bottom Sheet ใช้ได้ทั้งหน้านักเรียนและหน้าครู
@@ -154,17 +157,42 @@ class _ProjectCommentsSheetState extends State<ProjectCommentsSheet> {
           .doc(user.uid)
           .get();
       final userData = userDoc.data() ?? {};
+      final senderName = (userData['name'] ?? user.email ?? 'สมาชิก').toString();
+      final senderRole = (widget.currentUserRole ?? userData['role'] ?? 'student')
+          .toString();
 
       await _commentsRef.add({
         'text': text,
         'senderUid': user.uid,
-        'senderName': (userData['name'] ?? user.email ?? 'สมาชิก').toString(),
+        'senderName': senderName,
         'senderEmoji': (userData['avatarEmoji'] ?? '🧑‍💻').toString(),
-        'senderRole': (widget.currentUserRole ?? userData['role'] ?? 'student')
-            .toString(),
+        'senderRole': senderRole,
         'createdAt': FieldValue.serverTimestamp(),
       });
       _commentController.clear();
+
+      // ยิงแจ้งเตือน OneSignal ไปยังสมาชิกทุกคนในโครงงาน (ยกเว้นคนส่ง)
+      final projectDoc = await FirebaseFirestore.instance
+          .collection('Events')
+          .doc(widget.projectId)
+          .get();
+      final List<dynamic> rawMemberUids =
+          projectDoc.data()?['memberUids'] ?? [];
+      final receiverUids = rawMemberUids
+          .map((e) => e.toString())
+          .where((uid) => uid != user.uid)
+          .toList();
+
+      if (receiverUids.isNotEmpty) {
+        final roleLabel = senderRole == 'teacher' ? ' (ครูที่ปรึกษา)' : '';
+        unawaited(
+          NotificationService.sendChatNotification(
+            receiverUids: receiverUids,
+            title: '$senderName$roleLabel คอมเมนต์ใน "${widget.taskTitle}" 💬',
+            message: text,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         showAppSnackBar(

@@ -8,9 +8,13 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:project_in_my_pocket_beta_ver1/theme/app_theme.dart';
 import 'package:project_in_my_pocket_beta_ver1/screen/shared/project_comments_sheet.dart';
+import 'package:project_in_my_pocket_beta_ver1/services/notification_service.dart';
+
+
 
 // --- Data Models ---
 
@@ -982,8 +986,15 @@ Future<void> _showTaskFormDialog(
                                       errorMessage = null;
                                     });
 
+                                    final taskTitle =
+                                        titleController.text.trim();
+                                    final previousAssigneeUid =
+                                        (taskData?['assignedTo']
+                                            as Map<String, dynamic>?)?['uid']
+                                        as String?;
+
                                     final data = <String, dynamic>{
-                                      'title': titleController.text.trim(),
+                                      'title': taskTitle,
                                       'dueDate': selectedDate != null
                                           ? Timestamp.fromDate(selectedDate!)
                                           : null,
@@ -1023,6 +1034,36 @@ Future<void> _showTaskFormDialog(
                                           );
                                         }
                                       }
+
+                                      // ยิงแจ้งเตือน OneSignal เมื่อมีการมอบหมายงานให้สมาชิก (ที่ไม่ใช่ตัวเอง)
+                                      final currentUid = FirebaseAuth
+                                          .instance
+                                          .currentUser
+                                          ?.uid;
+                                      final newAssignee = selectedMember;
+                                      final shouldNotify =
+                                          newAssignee != null &&
+                                          newAssignee.id.isNotEmpty &&
+                                          newAssignee.id != currentUid &&
+                                          (!isEditing ||
+                                              newAssignee.id !=
+                                                  previousAssigneeUid);
+
+                                      if (shouldNotify) {
+                                        final dueText = selectedDate != null
+                                            ? ' (กำหนดส่ง: ${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year})'
+                                            : '';
+                                        unawaited(
+                                          NotificationService
+                                              .sendChatNotification(
+                                            receiverUids: [newAssignee.id],
+                                            title:
+                                                'คุณได้รับมอบหมายงานใหม่ 📋',
+                                            message: 'งาน: $taskTitle$dueText',
+                                          ),
+                                        );
+                                      }
+
                                       if (sheetContext.mounted) {
                                         Navigator.pop(sheetContext);
                                       }
@@ -1092,6 +1133,7 @@ Future<void> _showTaskFormDialog(
   );
   titleController.dispose();
 }
+
 
 // --- Utility function to check and toggle parent chapter status ---
 Future<void> _checkAndToggleParentChapter(
