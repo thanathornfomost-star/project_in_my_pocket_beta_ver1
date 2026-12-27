@@ -1,6 +1,6 @@
 {
-    "name": "project_in_my_pocket_beta_ver1",
-    "short_name": "project_in_my_pocket_beta_ver1",
+    "name": "MyProject",
+    "short_name": "MyProject",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

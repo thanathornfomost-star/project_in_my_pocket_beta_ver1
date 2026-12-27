@@ -44,7 +44,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Project in My Pocket',
+      title: 'MyProject',
       theme: AppTheme.light,
       home: const SplashScreen(),
     );

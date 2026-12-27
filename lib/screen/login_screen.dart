@@ -224,7 +224,7 @@ class _LoginScreenState extends State<LoginScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Project in My Pocket',
+                                  'MyProject',
                                   style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
@@ -233,7 +233,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  'โครงงานในกระเป๋า',
+                                  'มายโปรเจกต์',
                                   style: TextStyle(
                                     fontSize: 14,
                                     color: Colors.white70,

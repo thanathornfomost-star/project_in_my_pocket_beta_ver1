@@ -143,7 +143,7 @@ class _SplashScreenState extends State<SplashScreen>
                           child: const Column(
                             children: [
                               Text(
-                                'Project in My Pocket',
+                                'MyProject',
                                 style: TextStyle(
                                   fontSize: 25,
                                   fontWeight: FontWeight.bold,
@@ -152,7 +152,7 @@ class _SplashScreenState extends State<SplashScreen>
                               ),
                               SizedBox(height: 4),
                               Text(
-                                'โครงงานในกระเป๋า',
+                                'มายโปรเจกต์',
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: Colors.white70,
